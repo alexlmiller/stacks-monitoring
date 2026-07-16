@@ -1,220 +1,473 @@
 #!/usr/bin/env python3
 """
-Stacks PoX Cycle Exporter - Prometheus metrics for stacking cycle monitoring
+Stacks PoX-5 exporter for mainnet signer-manager monitoring.
 
-Monitors Stacks PoX cycles and exposes metrics for alerting on restack deadlines.
+The exporter reads cycle data and PoX-5 contract state from a local Stacks
+Core RPC endpoint. It intentionally uses only the Python standard library.
 
-Environment Variables:
-  STACKS_NODE_URL     - Stacks node RPC endpoint (default: http://localhost:20443)
-                        Used for /v2/pox endpoint to get cycle info
-  POX_EXPORTER_PORT   - Port to expose metrics on (default: 9816)
+Environment variables:
+  STACKS_NODE_URL            Core RPC endpoint (default: http://localhost:20443)
+  POX_EXPORTER_PORT          Metrics listen port (default: 9816)
   POX_EXPORTER_LISTEN_ADDRESS
-                      - Address to bind the exporter to (default: 0.0.0.0)
-  STACKER_ADDRESSES   - Comma-separated list of STX addresses to monitor for
-                        registration status (optional, leave empty to disable)
-  STACKER_API_URL     - API endpoint for registration checking (default: https://api.hiro.so)
-                        Only used when STACKER_ADDRESSES is configured.
-                        Requires an API with /extended/v1/address endpoints
-                        (Hiro API or local stacks-blockchain-api)
-
-Metrics exposed:
-  stacks_pox_up                         - 1 if Stacks node API is reachable
-  stacks_pox_blocks_until_prepare_phase - Blocks until next prepare phase starts
-  stacks_pox_blocks_until_reward_phase  - Blocks until next reward phase starts
-  stacks_pox_current_cycle              - Current PoX cycle number
-  stacks_pox_next_cycle                 - Next PoX cycle number
-  stacks_pox_current_burn_height        - Current Bitcoin block height
-  stacks_pox_next_prepare_start_block   - Block where next prepare phase starts
-  stacks_pox_next_reward_start_block    - Block where next reward phase starts
-  stacks_pox_cycle_length               - PoX cycle length in blocks (2100)
-  stacks_pox_prepare_length             - Prepare phase length in blocks (100)
-  stacks_pox_reward_length              - Reward phase length in blocks (2000)
-  stacks_pox_info                       - Metadata labels for filtering
-  stacks_pox_registered_next_cycle      - 1 if registered, 0 if not, -1 if not configured
+                             Metrics listen address (default: 0.0.0.0)
+  POX5_CONTRACT_ADDRESS      Mainnet PoX boot address
+                             (default: SP000000000000000000002Q6VF78)
+  POX5_CONTRACT_NAME         PoX-5 contract name (default: pox-5)
+  SIGNER_MANAGER_PRINCIPAL   PoX-5 signer-manager contract principal
+  SIGNER_PUBLIC_KEY          Compressed signer public key as 66 hex characters
+  EXPECTED_CHAIN_ID          Expected Stacks chain ID (default: 0x00000001)
 """
 
+import hashlib
 import json
 import os
+import re
 import urllib.request
-from http.server import HTTPServer, BaseHTTPRequestHandler
-from urllib.error import URLError, HTTPError
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.error import HTTPError, URLError
 
-# Configuration from environment variables
-STACKS_NODE_URL = os.environ.get("STACKS_NODE_URL", "http://localhost:20443")
+
+STACKS_NODE_URL = os.environ.get("STACKS_NODE_URL", "http://localhost:20443").rstrip(
+    "/"
+)
 LISTEN_PORT = int(os.environ.get("POX_EXPORTER_PORT", "9816"))
 LISTEN_ADDRESS = os.environ.get("POX_EXPORTER_LISTEN_ADDRESS", "0.0.0.0")
+POX5_CONTRACT_ADDRESS = os.environ.get(
+    "POX5_CONTRACT_ADDRESS", "SP000000000000000000002Q6VF78"
+)
+POX5_CONTRACT_NAME = os.environ.get("POX5_CONTRACT_NAME", "pox-5")
+SIGNER_MANAGER_PRINCIPAL = os.environ.get("SIGNER_MANAGER_PRINCIPAL", "").strip()
+SIGNER_PUBLIC_KEY = os.environ.get("SIGNER_PUBLIC_KEY", "").strip()
+EXPECTED_CHAIN_ID = int(os.environ.get("EXPECTED_CHAIN_ID", "0x00000001"), 0)
 
-# Parse stacker addresses from comma-separated env var
-_stacker_env = os.environ.get("STACKER_ADDRESSES", "").strip()
-STACKER_ADDRESSES = [addr.strip() for addr in _stacker_env.split(",") if addr.strip()]
+C32_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+CONTRACT_NAME_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_-]{0,39}$")
 
-# Stacker API URL - only used when STACKER_ADDRESSES is configured
-# Defaults to Hiro API since registration checking requires extended API endpoints
-# that aren't available on the core Stacks node
-STACKER_API_URL = os.environ.get("STACKER_API_URL", "https://api.hiro.so")
+
+class ExporterError(Exception):
+    """An expected configuration, RPC, or Clarity decoding failure."""
+
+
+def _request_json(path, body=None):
+    """Request JSON from the configured Stacks Core RPC endpoint."""
+    data = None
+    headers = {"Accept": "application/json"}
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    request = urllib.request.Request(
+        f"{STACKS_NODE_URL}{path}", data=data, headers=headers
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except (
+        URLError,
+        HTTPError,
+        OSError,
+        UnicodeDecodeError,
+        json.JSONDecodeError,
+    ) as error:
+        raise ExporterError(str(error)) from error
 
 
 def fetch_pox_info():
-    """Fetch PoX information from local Stacks node."""
-    url = f"{STACKS_NODE_URL}/v2/pox"
+    """Fetch cycle information from the local node."""
+    return _request_json("/v2/pox")
 
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/json",
-        },
+
+def fetch_node_info():
+    """Fetch chain identity and binary version from the local node."""
+    return _request_json("/v2/info")
+
+
+def call_read_only(function_name, arguments):
+    """Call a PoX-5 read-only function and return its decoded Clarity value."""
+    sender = SIGNER_MANAGER_PRINCIPAL or POX5_CONTRACT_ADDRESS
+    response = _request_json(
+        (
+            f"/v2/contracts/call-read/{POX5_CONTRACT_ADDRESS}/"
+            f"{POX5_CONTRACT_NAME}/{function_name}"
+        ),
+        {"sender": sender, "arguments": arguments},
     )
+    if not response.get("okay") or not response.get("result"):
+        raise ExporterError(
+            f"{function_name} failed: {response.get('cause', 'missing result')}"
+        )
+    return decode_clarity_value(response["result"])
+
+
+def _decode_c32_address(address):
+    """Decode a Stacks c32check address into its version and hash160."""
+    normalized = address.strip().upper()
+    if not normalized.startswith("S") or len(normalized) < 3:
+        raise ExporterError(f"invalid Stacks address: {address}")
 
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read().decode("utf-8")), None
-    except (URLError, HTTPError) as e:
-        return None, str(e)
-    except Exception as e:
-        return None, str(e)
+        version = C32_ALPHABET.index(normalized[1])
+    except ValueError as error:
+        raise ExporterError(f"invalid Stacks address version: {address}") from error
 
-
-def fetch_stacker_info(address):
-    """
-    Fetch stacking info for a specific address.
-
-    Uses the extended API endpoint which requires Hiro API or a node with
-    the stacks-blockchain-api running. This is NOT available on the core
-    Stacks node - it requires the stacks-blockchain-api indexer.
-    """
-    url = f"{STACKER_API_URL}/extended/v1/address/{address}/stx"
-
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Accept": "application/json",
-        },
-    )
+    encoded = normalized[2:]
+    value = 0
+    try:
+        for character in encoded:
+            value = value * 32 + C32_ALPHABET.index(character)
+    except ValueError as error:
+        raise ExporterError(f"invalid c32 character in address: {address}") from error
 
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read().decode("utf-8")), None
-    except (URLError, HTTPError) as e:
-        return None, str(e)
-    except Exception as e:
-        return None, str(e)
+        decoded = value.to_bytes(24, "big")
+    except OverflowError as error:
+        raise ExporterError(f"invalid c32 address length: {address}") from error
+
+    payload, checksum = decoded[:20], decoded[20:]
+    expected_checksum = hashlib.sha256(
+        hashlib.sha256(bytes([version]) + payload).digest()
+    ).digest()[:4]
+    if checksum != expected_checksum:
+        raise ExporterError(f"invalid Stacks address checksum: {address}")
+    return version, payload
 
 
-def check_next_cycle_registration(next_reward_start_block):
-    """
-    Check if any of the configured stacker addresses are registered for the next cycle.
+def principal_cv(principal):
+    """Serialize a standard or contract principal as a Clarity value."""
+    address, separator, contract_name = principal.partition(".")
+    version, hash160 = _decode_c32_address(address)
 
-    A stacker is registered for the next cycle if their unlock_height > next_reward_start_block.
-    This means their STX will still be locked when the next cycle starts.
+    if not separator:
+        serialized = bytes([0x05, version]) + hash160
+    else:
+        if not CONTRACT_NAME_RE.fullmatch(contract_name):
+            raise ExporterError(f"invalid contract principal: {principal}")
+        encoded_name = contract_name.encode("ascii")
+        serialized = (
+            bytes([0x06, version]) + hash160 + bytes([len(encoded_name)]) + encoded_name
+        )
+    return f"0x{serialized.hex()}"
 
-    Returns:
-        1  - At least one address is registered for next cycle
-        0  - No addresses are registered for next cycle
-        -1 - No addresses configured (feature disabled)
-    """
-    if not STACKER_ADDRESSES:
-        return -1  # No addresses configured
 
-    for address in STACKER_ADDRESSES:
-        info, error = fetch_stacker_info(address)
-        if error:
-            continue
+def uint_cv(value):
+    """Serialize an unsigned integer as a Clarity value."""
+    if value < 0 or value >= 2**128:
+        raise ExporterError(f"uint out of range: {value}")
+    return f"0x{(bytes([0x01]) + value.to_bytes(16, 'big')).hex()}"
 
-        unlock_height = info.get("burnchain_unlock_height", 0)
-        locked = info.get("locked", "0")
 
-        # If locked amount > 0 and unlock is after next cycle starts, we're registered
-        if int(locked) > 0 and unlock_height > next_reward_start_block:
-            return 1
+def buffer_cv(value):
+    """Serialize bytes as a Clarity buffer value."""
+    return f"0x{(bytes([0x02]) + len(value).to_bytes(4, 'big') + value).hex()}"
 
-    return 0
+
+def _read_bytes(data, offset, length):
+    end = offset + length
+    if end > len(data):
+        raise ExporterError("truncated Clarity value")
+    return data[offset:end], end
+
+
+def _parse_clarity_value(data, offset=0):
+    """Decode the Clarity value types returned by the PoX-5 read-only calls."""
+    raw_type, offset = _read_bytes(data, offset, 1)
+    value_type = raw_type[0]
+
+    if value_type in (0x00, 0x01):
+        raw_value, offset = _read_bytes(data, offset, 16)
+        return int.from_bytes(raw_value, "big", signed=value_type == 0x00), offset
+    if value_type == 0x02:
+        raw_length, offset = _read_bytes(data, offset, 4)
+        return _read_bytes(data, offset, int.from_bytes(raw_length, "big"))
+    if value_type == 0x03:
+        return True, offset
+    if value_type == 0x04:
+        return False, offset
+    if value_type in (0x05, 0x06):
+        principal, offset = _read_bytes(data, offset, 21)
+        if value_type == 0x06:
+            raw_length, offset = _read_bytes(data, offset, 1)
+            contract_name, offset = _read_bytes(data, offset, raw_length[0])
+            principal += raw_length + contract_name
+        return {"type": "principal", "value": principal}, offset
+    if value_type in (0x07, 0x08):
+        value, offset = _parse_clarity_value(data, offset)
+        return {"type": "response", "ok": value_type == 0x07, "value": value}, offset
+    if value_type == 0x09:
+        return None, offset
+    if value_type == 0x0A:
+        return _parse_clarity_value(data, offset)
+    if value_type == 0x0B:
+        raw_length, offset = _read_bytes(data, offset, 4)
+        items = []
+        for _ in range(int.from_bytes(raw_length, "big")):
+            item, offset = _parse_clarity_value(data, offset)
+            items.append(item)
+        return items, offset
+    if value_type == 0x0C:
+        raw_length, offset = _read_bytes(data, offset, 4)
+        values = {}
+        for _ in range(int.from_bytes(raw_length, "big")):
+            name_length, offset = _read_bytes(data, offset, 1)
+            raw_name, offset = _read_bytes(data, offset, name_length[0])
+            item, offset = _parse_clarity_value(data, offset)
+            values[raw_name.decode("ascii")] = item
+        return values, offset
+    if value_type in (0x0D, 0x0E):
+        raw_length, offset = _read_bytes(data, offset, 4)
+        raw_value, offset = _read_bytes(data, offset, int.from_bytes(raw_length, "big"))
+        return raw_value.decode("utf-8"), offset
+    raise ExporterError(f"unsupported Clarity type prefix: 0x{value_type:02x}")
+
+
+def decode_clarity_value(serialized):
+    """Decode a hex-serialized Clarity value."""
+    value_hex = serialized[2:] if serialized.startswith("0x") else serialized
+    try:
+        data = bytes.fromhex(value_hex)
+    except ValueError as error:
+        raise ExporterError("invalid Clarity value hex") from error
+    try:
+        value, offset = _parse_clarity_value(data)
+    except UnicodeDecodeError as error:
+        raise ExporterError("invalid text in Clarity value") from error
+    if offset != len(data):
+        raise ExporterError("trailing bytes in Clarity value")
+    return value
+
+
+def _response_value(value, function_name):
+    if not isinstance(value, dict) or value.get("type") != "response":
+        raise ExporterError(f"{function_name} returned a non-response value")
+    if not value["ok"]:
+        raise ExporterError(f"{function_name} returned err {value['value']}")
+    return value["value"]
+
+
+def _signer_public_key_bytes():
+    public_key = SIGNER_PUBLIC_KEY.removeprefix("0x")
+    try:
+        decoded = bytes.fromhex(public_key)
+    except ValueError as error:
+        raise ExporterError("SIGNER_PUBLIC_KEY must be hex") from error
+    if len(decoded) != 33 or decoded[0] not in (0x02, 0x03):
+        raise ExporterError("SIGNER_PUBLIC_KEY must be a compressed 33-byte public key")
+    return decoded
+
+
+def fetch_pox5_status():
+    """Read signer-manager registration, grant, and per-cycle delegation state."""
+    if "." not in SIGNER_MANAGER_PRINCIPAL:
+        raise ExporterError("SIGNER_MANAGER_PRINCIPAL must be a contract principal")
+    signer_key = _signer_public_key_bytes()
+    manager_argument = principal_cv(SIGNER_MANAGER_PRINCIPAL)
+    signer_key_argument = buffer_cv(signer_key)
+
+    contract_info = _response_value(call_read_only("get-pox-info", []), "get-pox-info")
+    if not isinstance(contract_info, dict):
+        raise ExporterError("get-pox-info returned an unexpected value")
+    minimum_ustx = contract_info.get("min-amount-ustx")
+    current_cycle = contract_info.get("reward-cycle-id")
+    if not isinstance(minimum_ustx, int) or not isinstance(current_cycle, int):
+        raise ExporterError("get-pox-info omitted required PoX-5 fields")
+
+    registered_key = call_read_only("get-signer-info", [manager_argument])
+    manager_registered = registered_key is not None
+    signer_key_matches = manager_registered and registered_key == signer_key
+
+    grant_result = call_read_only(
+        "verify-signer-key-grant", [manager_argument, signer_key_argument]
+    )
+    if not isinstance(grant_result, dict) or grant_result.get("type") != "response":
+        raise ExporterError("verify-signer-key-grant returned an unexpected value")
+    grant_valid = grant_result["ok"]
+
+    delegated = {}
+    eligible = {}
+    shortfall = {}
+    for cycle_name, cycle_id in (
+        ("current", current_cycle),
+        ("next", current_cycle + 1),
+    ):
+        amount = call_read_only(
+            "get-amount-delegated-for-signer",
+            [manager_argument, uint_cv(cycle_id)],
+        )
+        if not isinstance(amount, int):
+            raise ExporterError(
+                "get-amount-delegated-for-signer returned an unexpected value"
+            )
+        delegated[cycle_name] = amount
+        eligible[cycle_name] = bool(
+            manager_registered and signer_key_matches and amount >= minimum_ustx
+        )
+        shortfall[cycle_name] = max(minimum_ustx - amount, 0)
+
+    return {
+        "minimum_ustx": minimum_ustx,
+        "current_cycle": current_cycle,
+        "manager_registered": manager_registered,
+        "signer_key_matches": signer_key_matches,
+        "grant_valid": grant_valid,
+        "delegated": delegated,
+        "eligible": eligible,
+        "shortfall": shortfall,
+    }
+
+
+def escape_label_value(value):
+    """Escape a value for use in Prometheus exposition labels."""
+    return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
+
+
+def _append_metric_headers(lines):
+    metrics = {
+        "stacks_pox_up": "1 if the Stacks node PoX API is reachable",
+        "stacks_pox_node_info_up": "1 if the Stacks node info API is reachable",
+        "stacks_pox_node_info": "Stacks chain ID and server version metadata",
+        "stacks_pox_expected_chain": "1 if the node chain ID matches EXPECTED_CHAIN_ID",
+        "stacks_pox_chain_id": "Stacks chain ID reported by the node",
+        "stacks_pox_blocks_until_prepare_phase": "Blocks until the next prepare phase",
+        "stacks_pox_blocks_until_reward_phase": "Blocks until the next reward phase",
+        "stacks_pox_current_cycle": "Current PoX reward cycle",
+        "stacks_pox_next_cycle": "Next PoX reward cycle",
+        "stacks_pox_current_burn_height": "Current Bitcoin burn block height",
+        "stacks_pox_next_prepare_start_block": "Burn block where the next prepare phase starts",
+        "stacks_pox_next_reward_start_block": "Burn block where the next reward phase starts",
+        "stacks_pox_cycle_length": "PoX reward cycle length in burn blocks",
+        "stacks_pox_prepare_length": "PoX prepare phase length in burn blocks",
+        "stacks_pox_reward_length": "PoX reward phase length in burn blocks",
+        "stacks_pox_info": "PoX cycle metadata",
+        "stacks_pox5_configured": "1 if signer-manager monitoring is configured",
+        "stacks_pox5_contract_up": "1 if all required PoX-5 contract reads succeeded",
+        "stacks_pox5_manager_registered": "1 if the signer-manager is registered",
+        "stacks_pox5_signer_key_matches": "1 if the registered signer key matches configuration",
+        "stacks_pox5_signer_grant_valid": "1 if the configured signer key grant is valid",
+        "stacks_pox5_signer_set_min_ustx": "Minimum delegated uSTX required for the signer set",
+        "stacks_pox5_contract_reward_cycle": "Reward cycle reported by the PoX-5 contract",
+        "stacks_pox5_delegated_ustx": "Delegated uSTX for the current or next cycle",
+        "stacks_pox5_delegation_shortfall_ustx": "uSTX below the signer-set minimum",
+        "stacks_pox5_cycle_eligible": "1 if registration, key, and delegation meet eligibility requirements",
+        "stacks_pox5_info": "PoX-5 contract configuration metadata",
+    }
+    for name, help_text in metrics.items():
+        lines.append(f"# HELP {name} {help_text}")
+        lines.append(f"# TYPE {name} gauge")
 
 
 def generate_metrics():
-    """Generate Prometheus metrics for PoX cycle information."""
+    """Generate Prometheus exposition text."""
     lines = []
+    _append_metric_headers(lines)
 
-    # Help and type declarations
-    lines.append("# HELP stacks_pox_up 1 if Stacks node API is reachable")
-    lines.append("# TYPE stacks_pox_up gauge")
-    lines.append("# HELP stacks_pox_blocks_until_prepare_phase Blocks until next prepare phase starts")
-    lines.append("# TYPE stacks_pox_blocks_until_prepare_phase gauge")
-    lines.append("# HELP stacks_pox_blocks_until_reward_phase Blocks until next reward phase starts")
-    lines.append("# TYPE stacks_pox_blocks_until_reward_phase gauge")
-    lines.append("# HELP stacks_pox_current_cycle Current PoX cycle number")
-    lines.append("# TYPE stacks_pox_current_cycle gauge")
-    lines.append("# HELP stacks_pox_next_cycle Next PoX cycle number")
-    lines.append("# TYPE stacks_pox_next_cycle gauge")
-    lines.append("# HELP stacks_pox_current_burn_height Current Bitcoin block height")
-    lines.append("# TYPE stacks_pox_current_burn_height gauge")
-    lines.append("# HELP stacks_pox_next_prepare_start_block Block number where next prepare phase starts")
-    lines.append("# TYPE stacks_pox_next_prepare_start_block gauge")
-    lines.append("# HELP stacks_pox_next_reward_start_block Block number where next reward phase starts")
-    lines.append("# TYPE stacks_pox_next_reward_start_block gauge")
-    lines.append("# HELP stacks_pox_cycle_length PoX cycle length in blocks")
-    lines.append("# TYPE stacks_pox_cycle_length gauge")
-    lines.append("# HELP stacks_pox_prepare_length Prepare phase length in blocks")
-    lines.append("# TYPE stacks_pox_prepare_length gauge")
-    lines.append("# HELP stacks_pox_reward_length Reward phase length in blocks")
-    lines.append("# TYPE stacks_pox_reward_length gauge")
-    lines.append("# HELP stacks_pox_info PoX cycle metadata")
-    lines.append("# TYPE stacks_pox_info gauge")
-    lines.append("# HELP stacks_pox_registered_next_cycle 1 if registered for next cycle, 0 if not, -1 if not configured")
-    lines.append("# TYPE stacks_pox_registered_next_cycle gauge")
+    try:
+        node_info = fetch_node_info()
+    except ExporterError:
+        lines.append("stacks_pox_node_info_up 0")
+    else:
+        chain_id = node_info.get("network_id")
+        server_version = escape_label_value(node_info.get("server_version", "unknown"))
+        if isinstance(chain_id, int):
+            lines.append("stacks_pox_node_info_up 1")
+            lines.append(f"stacks_pox_chain_id {chain_id}")
+            lines.append(
+                f"stacks_pox_expected_chain {int(chain_id == EXPECTED_CHAIN_ID)}"
+            )
+            lines.append(
+                "stacks_pox_node_info{"
+                f'chain_id="0x{chain_id:08x}",server_version="{server_version}"'
+                "} 1"
+            )
+        else:
+            lines.append("stacks_pox_node_info_up 0")
 
-    pox_info, error = fetch_pox_info()
-
-    if error:
-        # API unreachable
+    try:
+        pox_info = fetch_pox_info()
+    except ExporterError:
         lines.append("stacks_pox_up 0")
+    else:
+        current_cycle = pox_info.get("current_cycle", {})
+        next_cycle = pox_info.get("next_cycle", {})
+        current_cycle_id = current_cycle.get("id", 0)
+        next_cycle_id = next_cycle.get("id", 0)
+        current_burn_height = pox_info.get("current_burnchain_block_height", 0)
+        blocks_until_prepare = next_cycle.get("blocks_until_prepare_phase", -1)
+        blocks_until_reward = next_cycle.get("blocks_until_reward_phase", -1)
+        cycle_length = pox_info.get("reward_cycle_length", 2100)
+        prepare_length = pox_info.get("prepare_cycle_length", 100)
+        reward_length = cycle_length - prepare_length
+        next_prepare_start = (
+            current_burn_height + blocks_until_prepare
+            if blocks_until_prepare >= 0
+            else 0
+        )
+        next_reward_start = (
+            current_burn_height + blocks_until_reward if blocks_until_reward >= 0 else 0
+        )
+
+        lines.extend(
+            [
+                "stacks_pox_up 1",
+                f"stacks_pox_blocks_until_prepare_phase {blocks_until_prepare}",
+                f"stacks_pox_blocks_until_reward_phase {blocks_until_reward}",
+                f"stacks_pox_current_cycle {current_cycle_id}",
+                f"stacks_pox_next_cycle {next_cycle_id}",
+                f"stacks_pox_current_burn_height {current_burn_height}",
+                f"stacks_pox_next_prepare_start_block {next_prepare_start}",
+                f"stacks_pox_next_reward_start_block {next_reward_start}",
+                f"stacks_pox_cycle_length {cycle_length}",
+                f"stacks_pox_prepare_length {prepare_length}",
+                f"stacks_pox_reward_length {reward_length}",
+                (
+                    "stacks_pox_info{"
+                    f'current_cycle="{current_cycle_id}",next_cycle="{next_cycle_id}",'
+                    f'burn_height="{current_burn_height}"'
+                    "} 1"
+                ),
+            ]
+        )
+
+    configured = bool(SIGNER_MANAGER_PRINCIPAL and SIGNER_PUBLIC_KEY)
+    lines.append(f"stacks_pox5_configured {int(configured)}")
+    if not configured:
+        lines.append("stacks_pox5_contract_up 0")
         return "\n".join(lines) + "\n"
 
-    lines.append("stacks_pox_up 1")
+    try:
+        pox5_status = fetch_pox5_status()
+    except ExporterError:
+        lines.append("stacks_pox5_contract_up 0")
+        return "\n".join(lines) + "\n"
 
-    # Extract current cycle info
-    current_cycle = pox_info.get("current_cycle", {})
-    current_cycle_id = current_cycle.get("id", 0)
-    current_burn_height = pox_info.get("current_burnchain_block_height", 0)
-
-    # Extract next cycle info
-    next_cycle = pox_info.get("next_cycle", {})
-    next_cycle_id = next_cycle.get("id", 0)
-    blocks_until_prepare = next_cycle.get("blocks_until_prepare_phase", -1)
-    blocks_until_reward = next_cycle.get("blocks_until_reward_phase", -1)
-
-    # Calculate phase boundary blocks
-    next_prepare_start = current_burn_height + blocks_until_prepare if blocks_until_prepare >= 0 else 0
-    next_reward_start = current_burn_height + blocks_until_reward if blocks_until_reward >= 0 else 0
-
-    # Get cycle/phase lengths from reward_cycle_length and prepare_cycle_length
-    cycle_length = pox_info.get("reward_cycle_length", 2100)
-    prepare_length = pox_info.get("prepare_cycle_length", 100)
-    reward_length = cycle_length - prepare_length
-
-    # Check registration status for next cycle
-    registered_next_cycle = check_next_cycle_registration(next_reward_start)
-
-    # Emit metrics
-    lines.append(f"stacks_pox_blocks_until_prepare_phase {blocks_until_prepare}")
-    lines.append(f"stacks_pox_blocks_until_reward_phase {blocks_until_reward}")
-    lines.append(f"stacks_pox_current_cycle {current_cycle_id}")
-    lines.append(f"stacks_pox_next_cycle {next_cycle_id}")
-    lines.append(f"stacks_pox_current_burn_height {current_burn_height}")
-    lines.append(f"stacks_pox_next_prepare_start_block {next_prepare_start}")
-    lines.append(f"stacks_pox_next_reward_start_block {next_reward_start}")
-    lines.append(f"stacks_pox_cycle_length {cycle_length}")
-    lines.append(f"stacks_pox_prepare_length {prepare_length}")
-    lines.append(f"stacks_pox_reward_length {reward_length}")
-    lines.append(f"stacks_pox_registered_next_cycle {registered_next_cycle}")
-
-    # Info metric with labels for dashboard filtering
-    info_labels = (
-        f'current_cycle="{current_cycle_id}",'
-        f'next_cycle="{next_cycle_id}",'
-        f'burn_height="{current_burn_height}"'
+    lines.extend(
+        [
+            "stacks_pox5_contract_up 1",
+            f"stacks_pox5_manager_registered {int(pox5_status['manager_registered'])}",
+            f"stacks_pox5_signer_key_matches {int(pox5_status['signer_key_matches'])}",
+            f"stacks_pox5_signer_grant_valid {int(pox5_status['grant_valid'])}",
+            f"stacks_pox5_signer_set_min_ustx {pox5_status['minimum_ustx']}",
+            f"stacks_pox5_contract_reward_cycle {pox5_status['current_cycle']}",
+        ]
     )
-    lines.append(f"stacks_pox_info{{{info_labels}}} 1")
-
+    for cycle_name in ("current", "next"):
+        lines.append(
+            f'stacks_pox5_delegated_ustx{{cycle="{cycle_name}"}} '
+            f"{pox5_status['delegated'][cycle_name]}"
+        )
+        lines.append(
+            f'stacks_pox5_delegation_shortfall_ustx{{cycle="{cycle_name}"}} '
+            f"{pox5_status['shortfall'][cycle_name]}"
+        )
+        lines.append(
+            f'stacks_pox5_cycle_eligible{{cycle="{cycle_name}"}} '
+            f"{int(pox5_status['eligible'][cycle_name])}"
+        )
+    lines.append(
+        "stacks_pox5_info{"
+        f'contract_address="{escape_label_value(POX5_CONTRACT_ADDRESS)}",'
+        f'contract_name="{escape_label_value(POX5_CONTRACT_NAME)}"'
+        "} 1"
+    )
     return "\n".join(lines) + "\n"
 
 
@@ -223,32 +476,33 @@ class MetricsHandler(BaseHTTPRequestHandler):
         if self.path == "/metrics":
             metrics = generate_metrics()
             self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
             self.end_headers()
             self.wfile.write(metrics.encode("utf-8"))
         elif self.path == "/health":
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(b'{"status": "ok"}')
+            self.wfile.write(b'{"status":"ok"}')
         else:
             self.send_response(404)
             self.end_headers()
 
     def log_message(self, format, *args):
-        # Suppress default logging to avoid noise
         pass
 
 
 def main():
     server = HTTPServer((LISTEN_ADDRESS, LISTEN_PORT), MetricsHandler)
-    print(f"Stacks PoX Exporter listening on {LISTEN_ADDRESS}:{LISTEN_PORT}")
-    print(f"Fetching PoX info from {STACKS_NODE_URL}/v2/pox")
-    if STACKER_ADDRESSES:
-        print(f"Monitoring {len(STACKER_ADDRESSES)} stacker address(es) for registration status")
-        print(f"Using {STACKER_API_URL} for registration checking (extended API)")
+    print(f"Stacks PoX-5 exporter listening on {LISTEN_ADDRESS}:{LISTEN_PORT}")
+    print(f"Fetching node state from {STACKS_NODE_URL}")
+    if SIGNER_MANAGER_PRINCIPAL and SIGNER_PUBLIC_KEY:
+        print(
+            f"Monitoring {SIGNER_MANAGER_PRINCIPAL} via "
+            f"{POX5_CONTRACT_ADDRESS}.{POX5_CONTRACT_NAME}"
+        )
     else:
-        print("No STACKER_ADDRESSES configured - registration checking disabled")
+        print("PoX-5 signer-manager monitoring is not configured")
     server.serve_forever()
 
 

@@ -101,6 +101,91 @@ Common issues and solutions for the Stacks monitoring stack.
    }
    ```
 
+### PoX exporter down
+
+Check the process and scrape endpoint:
+
+```bash
+systemctl status pox-exporter
+curl -fsS http://localhost:9816/health
+curl -fsS http://localhost:9816/metrics | head -50
+```
+
+Confirm Prometheus or Alloy targets the exporter with `service="stacks-pox"`.
+
+### PoX API unreachable
+
+The exporter must reach both Core RPC endpoints locally:
+
+```bash
+curl -fsS http://localhost:20443/v2/info | jq .
+curl -fsS http://localhost:20443/v2/pox | jq .
+```
+
+Check `STACKS_NODE_URL`, the Core RPC bind address, and local firewall rules.
+
+### Wrong Stacks chain
+
+Mainnet uses chain ID `0x00000001`. Compare the exporter and node values:
+
+```bash
+curl -fsS http://localhost:20443/v2/info | jq '.network_id, .server_version'
+curl -fsS http://localhost:9816/metrics | grep -E 'stacks_pox_(chain_id|expected_chain|node_info)'
+```
+
+Correct `STACKS_NODE_URL` or `EXPECTED_CHAIN_ID`; do not suppress this alert on a mainnet signer.
+
+### PoX-5 monitoring not configured
+
+Set both required values in the exporter environment and restart it:
+
+```bash
+SIGNER_MANAGER_PRINCIPAL=SP123....signer-manager
+SIGNER_PUBLIC_KEY=03abcdef...
+```
+
+The manager value must be the deployed contract principal, and the key must be the signer's 33-byte compressed public key encoded as 66 hex characters.
+
+### PoX-5 contract read failed
+
+Verify that PoX-5 is active, the node is synced, and these defaults are correct for mainnet:
+
+```bash
+POX5_CONTRACT_ADDRESS=SP000000000000000000002Q6VF78
+POX5_CONTRACT_NAME=pox-5
+```
+
+Then inspect Core RPC logs and the `stacks_pox5_contract_up` metric. A wrong manager principal, malformed public key, unavailable contract, or RPC decoding error will keep the metric at `0`.
+
+### PoX-5 manager not registered
+
+Confirm the signer-manager completed its PoX-5 `register-signer` transaction and that it registered the same signer public key configured in the exporter. The contract-derived `stacks_pox5_manager_registered` metric must be `1`.
+
+### PoX-5 signer key mismatch
+
+Compare `SIGNER_PUBLIC_KEY` with the key returned by PoX-5 `get-signer-info` for the configured manager. Correct the exporter if it monitors the wrong key; otherwise investigate the manager's registration transaction before changing the signer.
+
+### PoX-5 signer grant invalid
+
+The configured manager/key pair is missing a signer-key grant or the grant was revoked. Existing registration can remain valid, but a subsequent `register-signer` transaction will fail until the manager grants the key again.
+
+### PoX-5 cycle ineligible
+
+Inspect the registration, key, and delegation components:
+
+```promql
+stacks_pox5_manager_registered
+stacks_pox5_signer_key_matches
+stacks_pox5_delegated_ustx{cycle="current"}
+stacks_pox5_signer_set_min_ustx
+```
+
+The eligibility metric requires a registered manager, matching signer key, and delegated amount at or above the contract-reported signer-set minimum.
+
+### PoX-5 next cycle ineligible
+
+Inspect `stacks_pox5_delegation_shortfall_ustx{cycle="next"}` and `stacks_pox_blocks_until_prepare_phase`. Add or extend valid stake through the signer-manager before the prepare phase, then confirm `stacks_pox5_cycle_eligible{cycle="next"}` becomes `1`.
+
 ## Log Issues
 
 ### Logs not appearing
@@ -225,7 +310,8 @@ Common issues and solutions for the Stacks monitoring stack.
 3. **Test alert conditions manually**
    ```promql
    # Should return results if alert should fire
-   stacks_signer_is_registered == 0
+   stacks_pox5_manager_registered == 0
+   stacks_pox5_cycle_eligible{cycle="next"} == 0
    up{service="stacks-signer"} == 0
    ```
 
@@ -250,7 +336,7 @@ Common issues and solutions for the Stacks monitoring stack.
      - source_match:
          alertname: StacksNodeDown
        target_match:
-         alertname: StacksSignerNotRegistered
+         alertname: StacksPoX5ManagerNotRegistered
    ```
 
 3. **Group alerts**

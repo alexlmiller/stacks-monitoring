@@ -1,24 +1,29 @@
-# Stacks PoX Cycle Exporter
+# Stacks PoX-5 Exporter
 
-Prometheus exporter for monitoring Stacks Proof of Transfer (PoX) cycle status. Provides metrics for alerting on stacking deadlines and tracking cycle progression.
+Prometheus exporter for PoX-5 mainnet cycle, signer-manager, and signer-set eligibility monitoring. It queries a local Stacks Core RPC endpoint and has no runtime dependencies outside the Python standard library.
 
-## Overview
+## What it monitors
 
-The PoX exporter queries your Stacks node's `/v2/pox` endpoint and exposes metrics about:
-- Current and next PoX cycle numbers
+- Current and next PoX reward cycles
 - Blocks remaining until prepare and reward phases
-- Bitcoin burn block height
-- Cycle timing parameters
+- Stacks chain ID and node version
+- Signer-manager registration and registered signer key
+- Signer-key grant validity
+- Current-cycle and next-cycle delegated STX
+- Signer-set threshold and derived eligibility
 
-These metrics enable alerting on restack deadlines so you don't miss a stacking cycle.
+The exporter calls `/v2/info`, `/v2/pox`, and PoX-5 read-only contract functions. It does not require a Hiro extended API.
 
-## Quick Start
+## Quick start
 
-### Docker (Recommended)
+### Docker
 
 ```bash
-# Point to your Stacks node
+cp .env.example .env
+# Edit .env with the signer-manager principal and signer public key.
 export STACKS_NODE_URL=http://stacks-node:20443
+export SIGNER_MANAGER_PRINCIPAL=SP123....signer-manager
+export SIGNER_PUBLIC_KEY=03abcdef...
 
 docker compose up -d
 ```
@@ -26,15 +31,10 @@ docker compose up -d
 ### Systemd
 
 ```bash
-# Copy files
 sudo cp pox-exporter.py /opt/pox-exporter/
 sudo cp systemd/pox-exporter.service /etc/systemd/system/
 sudo cp systemd/pox-exporter.env /etc/default/pox-exporter
-
-# Edit configuration
-sudo vim /etc/default/pox-exporter
-
-# Enable and start
+sudoedit /etc/default/pox-exporter
 sudo systemctl daemon-reload
 sudo systemctl enable --now pox-exporter
 ```
@@ -43,114 +43,91 @@ sudo systemctl enable --now pox-exporter
 
 ```bash
 export STACKS_NODE_URL=http://localhost:20443
-export POX_EXPORTER_PORT=9816
-
+export SIGNER_MANAGER_PRINCIPAL=SP123....signer-manager
+export SIGNER_PUBLIC_KEY=03abcdef...
 python3 pox-exporter.py
 ```
 
 ## Configuration
 
-| Environment Variable | Default | Description |
-|---------------------|---------|-------------|
-| `STACKS_NODE_URL` | `http://localhost:20443` | Stacks node RPC endpoint (for `/v2/pox`) |
-| `POX_EXPORTER_PORT` | `9816` | Port to expose metrics on |
-| `POX_EXPORTER_LISTEN_ADDRESS` | `0.0.0.0` | Address to bind the exporter to |
-| `STACKER_ADDRESSES` | (empty) | Comma-separated STX addresses to monitor for registration |
-| `STACKER_API_URL` | `https://api.hiro.so` | API for registration checking (only used when STACKER_ADDRESSES is set) |
+| Environment variable | Default | Description |
+|---|---|---|
+| `STACKS_NODE_URL` | `http://localhost:20443` | Local Stacks Core RPC endpoint |
+| `POX_EXPORTER_PORT` | `9816` | Metrics listen port |
+| `POX_EXPORTER_LISTEN_ADDRESS` | `0.0.0.0` | Metrics listen address |
+| `POX5_CONTRACT_ADDRESS` | `SP000000000000000000002Q6VF78` | Mainnet PoX boot address |
+| `POX5_CONTRACT_NAME` | `pox-5` | PoX-5 contract name |
+| `SIGNER_MANAGER_PRINCIPAL` | empty | Signer-manager contract principal |
+| `SIGNER_PUBLIC_KEY` | empty | Compressed signer public key as 66 hex characters |
+| `EXPECTED_CHAIN_ID` | `0x00000001` | Expected Stacks mainnet chain ID |
 
-### Registration Checking
-
-When `STACKER_ADDRESSES` is configured, the exporter checks if any of the specified addresses are registered for the next stacking cycle. This enables smarter alerting - restack alerts will only fire if you're not already registered.
-
-```bash
-# Basic setup - PoX info from local node only
-export STACKS_NODE_URL=http://localhost:20443
-
-# Enable registration checking (uses Hiro API by default)
-export STACKER_ADDRESSES=SP1ABC...,SP2DEF...
-
-# Or use your own stacks-blockchain-api instance
-export STACKER_API_URL=http://localhost:3999
-```
-
-**Note:** Registration checking requires the extended API endpoints (`/extended/v1/address/...`) which are NOT available on the core Stacks node. You need either:
-- The public Hiro API (default)
-- Your own [stacks-blockchain-api](https://github.com/hirosystems/stacks-blockchain-api) instance
-
-The `stacks_pox_registered_next_cycle` metric will return:
-- `1` - At least one address is registered for the next cycle
-- `0` - No addresses are registered (alert should fire)
-- `-1` - No addresses configured (feature disabled)
+Cycle metrics remain available if signer-manager configuration is omitted. `stacks_pox5_configured` is `0` and contract-derived signer metrics are withheld until both signer-manager inputs are provided.
 
 ## Metrics
 
-| Metric | Type | Description |
-|--------|------|-------------|
-| `stacks_pox_up` | Gauge | 1 if Stacks node API is reachable |
-| `stacks_pox_blocks_until_prepare_phase` | Gauge | Blocks until next prepare phase starts |
-| `stacks_pox_blocks_until_reward_phase` | Gauge | Blocks until next reward phase starts |
-| `stacks_pox_current_cycle` | Gauge | Current PoX cycle number |
-| `stacks_pox_next_cycle` | Gauge | Next PoX cycle number |
-| `stacks_pox_current_burn_height` | Gauge | Current Bitcoin block height |
-| `stacks_pox_next_prepare_start_block` | Gauge | Block where next prepare phase starts |
-| `stacks_pox_next_reward_start_block` | Gauge | Block where next reward phase starts |
-| `stacks_pox_cycle_length` | Gauge | PoX cycle length in blocks (2100) |
-| `stacks_pox_prepare_length` | Gauge | Prepare phase length in blocks (100) |
-| `stacks_pox_reward_length` | Gauge | Reward phase length in blocks (2000) |
-| `stacks_pox_info` | Gauge | Metadata labels for filtering |
-| `stacks_pox_registered_next_cycle` | Gauge | 1 if registered, 0 if not, -1 if not configured |
+### Cycle and chain
+
+| Metric | Description |
+|---|---|
+| `stacks_pox_up` | `/v2/pox` RPC health |
+| `stacks_pox_node_info_up` | `/v2/info` RPC health |
+| `stacks_pox_expected_chain` | Whether the node chain ID matches `EXPECTED_CHAIN_ID` |
+| `stacks_pox_chain_id` | Numeric chain ID reported by the node |
+| `stacks_pox_node_info` | Chain ID and server version labels |
+| `stacks_pox_blocks_until_prepare_phase` | Blocks until the next prepare phase |
+| `stacks_pox_blocks_until_reward_phase` | Blocks until the next reward phase |
+| `stacks_pox_current_cycle` | Current reward cycle |
+| `stacks_pox_next_cycle` | Next reward cycle |
+| `stacks_pox_current_burn_height` | Current Bitcoin burn block height |
+| `stacks_pox_next_prepare_start_block` | Next prepare-phase start height |
+| `stacks_pox_next_reward_start_block` | Next reward-phase start height |
+| `stacks_pox_cycle_length` | Cycle length returned by the node |
+| `stacks_pox_prepare_length` | Prepare-phase length returned by the node |
+| `stacks_pox_reward_length` | Derived reward-phase length |
+
+### PoX-5 signer-manager
+
+| Metric | Description |
+|---|---|
+| `stacks_pox5_configured` | Whether signer-manager inputs are configured |
+| `stacks_pox5_contract_up` | Whether all required contract reads succeeded |
+| `stacks_pox5_manager_registered` | Whether the signer-manager is registered |
+| `stacks_pox5_signer_key_matches` | Whether the registered key matches `SIGNER_PUBLIC_KEY` |
+| `stacks_pox5_signer_grant_valid` | Whether the signer-key grant exists and remains valid |
+| `stacks_pox5_signer_set_min_ustx` | Contract-reported signer-set threshold |
+| `stacks_pox5_contract_reward_cycle` | Contract-reported current reward cycle |
+| `stacks_pox5_delegated_ustx{cycle="current|next"}` | Delegated amount by relative cycle |
+| `stacks_pox5_delegation_shortfall_ustx{cycle="current|next"}` | Amount below the signer-set threshold |
+| `stacks_pox5_cycle_eligible{cycle="current|next"}` | Derived registration, key, and threshold eligibility |
+
+`stacks_pox5_cycle_eligible` verifies contract registration, signer-key equality, and delegated amount at or above the contract threshold. It does not claim that a signer is already present in a finalized reward set.
+
+Grant validity is reported separately because revoking a grant prevents future registration calls but does not by itself remove an existing signer registration.
+
+## Alerts
+
+The supplied rules cover:
+
+- exporter and Core RPC availability
+- wrong-chain detection
+- missing PoX-5 configuration
+- contract read failures
+- signer-manager registration and signer-key mismatch
+- missing or revoked signer-key grant
+- current-cycle ineligibility
+- next-cycle eligibility warnings before the prepare phase
+
+See [prometheus/alerts/pox.rules.yml](../../prometheus/alerts/pox.rules.yml).
 
 ## Endpoints
 
 | Path | Description |
-|------|-------------|
-| `/metrics` | Prometheus metrics |
-| `/health` | Health check (returns `{"status": "ok"}`) |
-
-## Example Metrics Output
-
-```
-# HELP stacks_pox_up 1 if Stacks node API is reachable
-# TYPE stacks_pox_up gauge
-stacks_pox_up 1
-# HELP stacks_pox_blocks_until_prepare_phase Blocks until next prepare phase starts
-# TYPE stacks_pox_blocks_until_prepare_phase gauge
-stacks_pox_blocks_until_prepare_phase 847
-# HELP stacks_pox_current_cycle Current PoX cycle number
-# TYPE stacks_pox_current_cycle gauge
-stacks_pox_current_cycle 96
-# HELP stacks_pox_next_cycle Next PoX cycle number
-# TYPE stacks_pox_next_cycle gauge
-stacks_pox_next_cycle 97
-```
-
-## Alloy Integration
-
-See [alloy/snippets/pox-exporter-scrape.alloy](../../alloy/snippets/pox-exporter-scrape.alloy) for a ready-to-use scrape configuration.
-
-## Alert Rules
-
-See [prometheus/alerts/pox.rules.yml](../../prometheus/alerts/pox.rules.yml) for recommended alert rules:
-
-| Alert | Severity | Trigger |
-|-------|----------|---------|
-| `StacksPoXExporterDown` | Warning | Exporter unreachable for 5m |
-| `StacksPoXApiUnreachable` | Warning | Cannot reach Stacks node API |
-| `StacksRestackReminder` | Warning | <720 blocks AND not registered for next cycle |
-| `StacksRestackUrgent` | Critical | <144 blocks AND not registered for next cycle |
-| `StacksRestackReminderNoCheck` | Info | <720 blocks (when registration check disabled) |
-
-When `STACKER_ADDRESSES` is configured, the restack alerts will automatically stop firing once you're registered for the next cycle.
-
-## PoX Cycle Timing
-
-- **Cycle Length**: 2100 Bitcoin blocks (~2 weeks)
-- **Prepare Phase**: 100 blocks at the end of each cycle
-- **Reward Phase**: 2000 blocks (main stacking period)
-
-You must restack before the prepare phase begins to participate in the next cycle.
+|---|---|
+| `/metrics` | Prometheus exposition format |
+| `/health` | Process health response |
 
 ## Requirements
 
-- Python 3.8+ (standard library only, no pip dependencies)
-- Access to a Stacks node RPC endpoint
+- Python 3.9 or newer
+- Access to a mainnet Stacks Core RPC endpoint
+- PoX-5 active on the monitored chain for contract-derived metrics

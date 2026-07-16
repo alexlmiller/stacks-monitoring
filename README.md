@@ -7,7 +7,7 @@ Production-ready monitoring stack for **Stacks Node**, **Stacks Signer**, and **
 ## Features
 
 - **Grafana Dashboard** - Comprehensive view of node health, signer activity, and log analysis
-- **PoX Cycle Exporter** - Prometheus metrics for stacking cycle monitoring and restack deadline alerts
+- **PoX-5 Exporter** - Mainnet cycle, signer-manager, signer-key, and signer-set eligibility metrics
 - **Prometheus Alert Rules** - Pre-configured node, signer, Bitcoin, and PoX alerts
 - **Grafana Alloy Pipelines** - Log collection, parsing, and field extraction for Stacks logs
 - **Multiple Deployment Options** - Docker or systemd
@@ -35,6 +35,7 @@ Production-ready monitoring stack for **Stacks Node**, **Stacks Signer**, and **
 **For Prometheus/VictoriaMetrics:**
 ```bash
 cp prometheus/alerts/stacks.rules.yml /etc/prometheus/rules/
+cp prometheus/alerts/pox.rules.yml /etc/prometheus/rules/
 # Reload Prometheus
 ```
 
@@ -65,6 +66,17 @@ cp alloy/examples/node-vm-complete.alloy /etc/alloy/config.alloy
 # Edit config with your endpoints
 systemctl enable --now alloy
 ```
+
+### 4. Enable PoX-5 Signer-Manager Monitoring
+
+```bash
+cd exporters/pox-exporter
+cp .env.example .env
+# Set SIGNER_MANAGER_PRINCIPAL and SIGNER_PUBLIC_KEY in .env
+docker compose up -d
+```
+
+Scrape port `9816` with `service="stacks-pox"`. See the [PoX-5 exporter guide](exporters/pox-exporter/README.md) for systemd and manual deployment.
 
 ## Architecture
 
@@ -115,6 +127,7 @@ systemctl enable --now alloy
 | STX/BTC Height | Local Stacks and Bitcoin chain heights |
 | Peer Count | Total inbound and outbound Stacks peer connections |
 | Reward Cycle / To Next Cycle | Current signer reward cycle and optional PoX countdown |
+| PoX-5 Signer-Manager | Registration, key, grant, delegation, and current/next-cycle eligibility |
 | Node Log Volume | Stacks node log activity breakdown |
 | Signer Log Volume | Signer activity (proposals, validations, accepts/rejects) |
 | Alert States | Current status of all Stacks-related alerts |
@@ -128,20 +141,23 @@ systemctl enable --now alloy
 |-------|----------|-----------|
 | StacksSignerDown | Critical | Signer metrics unreachable for 3 minutes |
 | StacksSignerHighRejection | Warning | Block rejection rate > 50% |
-| StacksSignerNotRegistered | Warning | Signer not registered for current cycle |
 | StacksSignerStateConflicts | Warning | State machine conflicts detected |
 | StacksSignerSlowResponse | Warning | 95th percentile response time > 60s |
 | StacksNodeLowPeers | Warning | Fewer than 10 peer connections |
-| StacksRestackReminder | Warning | <720 blocks (~5 days) until prepare phase |
-| StacksRestackUrgent | Critical | <144 blocks (~1 day) until prepare phase |
 | StacksPoXExporterDown | Warning | PoX exporter unreachable for 5 minutes |
 | StacksPoXApiUnreachable | Warning | Cannot reach Stacks node /v2/pox API |
+| StacksPoXWrongChain | Critical | Exporter is not connected to mainnet |
+| StacksPoX5ManagerNotRegistered | Critical | Signer-manager is not registered |
+| StacksPoX5SignerKeyMismatch | Critical | Registered and configured signer keys differ |
+| StacksPoX5CurrentCycleIneligible | Critical | Current-cycle signer-set requirements are not met |
+| StacksPoX5NextCycleEligibilityWarning | Warning | Next-cycle requirements are unmet near prepare phase |
+| StacksPoX5NextCycleEligibilityUrgent | Critical | Next-cycle requirements are unmet within 144 blocks |
 
 Log-silence alerts require Loki/VictoriaLogs alerting or a log-derived metric; they are documented separately instead of included in Prometheus rule files.
 
 ### Intentional Scope
 
-This package does not compare your local Stacks node height against the Hiro public API. Dashboards and alerts are designed around telemetry from your own node, signer, Bitcoin node, and optional local exporters. Public APIs may still be used by optional exporters when they provide data your node does not expose directly, such as PoX registration lookups.
+This package does not compare your local Stacks node height against the Hiro public API. Dashboards and alerts are designed around telemetry from your own node, signer, Bitcoin node, and local PoX-5 contract reads through Stacks Core RPC.
 
 ### Log Parsing Pipeline
 
@@ -179,7 +195,7 @@ LEVEL [timestamp] [file:line] [context] message, key: value, ...
 | `stacks_signer_block_responses_sent` | Block responses by type (accepted/rejected) |
 | `stacks_signer_agreement_state_conflicts` | State machine conflict count |
 | `stacks_signer_current_reward_cycle` | Current PoX reward cycle |
-| `stacks_signer_is_registered` | Registration status (1=registered) |
+| `stacks_signer_stacks_node_height` | Stacks height observed by the signer |
 | `stacks_signer_block_response_latencies_histogram` | Response time distribution |
 
 ### Bitcoin Exporter Metrics (port 9332)
@@ -200,7 +216,11 @@ LEVEL [timestamp] [file:line] [context] message, key: value, ...
 | `stacks_pox_current_cycle` | Current PoX cycle number |
 | `stacks_pox_next_cycle` | Next PoX cycle number |
 | `stacks_pox_current_burn_height` | Current Bitcoin block height |
-| `stacks_pox_cycle_length` | PoX cycle length (2100 blocks) |
+| `stacks_pox_expected_chain` | Whether the exporter is connected to mainnet |
+| `stacks_pox5_manager_registered` | Signer-manager registration state |
+| `stacks_pox5_signer_grant_valid` | Signer-key grant validity |
+| `stacks_pox5_delegated_ustx` | Current and next-cycle delegated amount |
+| `stacks_pox5_cycle_eligible` | Current and next-cycle signer-set eligibility |
 
 See [exporters/pox-exporter/README.md](exporters/pox-exporter/README.md) for full metrics documentation.
 
@@ -218,6 +238,9 @@ See [exporters/pox-exporter/README.md](exporters/pox-exporter/README.md) for ful
 | `POX_EXPORTER_METRICS` | `localhost:9816` | PoX exporter endpoint |
 | `STACKS_NODE_URL` | `http://localhost:20443` | Stacks node RPC (for PoX exporter) |
 | `POX_EXPORTER_LISTEN_ADDRESS` | `0.0.0.0` | Address for PoX exporter to bind |
+| `SIGNER_MANAGER_PRINCIPAL` | - | PoX-5 signer-manager contract principal |
+| `SIGNER_PUBLIC_KEY` | - | Compressed signer public key in hex |
+| `EXPECTED_CHAIN_ID` | `0x00000001` | Expected Stacks mainnet chain ID |
 | `HOST_LABEL` | `stacks-node` | Host label for metrics/logs |
 
 ### Alloy Configuration

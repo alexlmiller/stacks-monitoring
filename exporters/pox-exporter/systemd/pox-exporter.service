@@ -1,5 +1,5 @@
 [Unit]
-Description=Stacks PoX Cycle Exporter
+Description=Stacks PoX-5 Signer-Manager Exporter
 Documentation=https://github.com/alexlmiller/stacks-monitoring
 After=network.target
 

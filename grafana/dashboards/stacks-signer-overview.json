@@ -600,6 +600,210 @@
       "type": "stat"
     },
     {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Registration state returned by PoX-5 get-signer-info.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 0, "text": "NOT REGISTERED" },
+                "1": { "color": "green", "index": 1, "text": "REGISTERED" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 6, "x": 0, "y": 5 },
+      "id": 707,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "10.0.0",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "last_over_time(stacks_pox5_manager_registered{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "instant": true,
+          "legendFormat": "Manager",
+          "refId": "A"
+        }
+      ],
+      "title": "PoX-5 Manager",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Whether the registered signer key matches exporter configuration.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 0, "text": "MISMATCH" },
+                "1": { "color": "green", "index": 1, "text": "MATCH" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 6, "x": 6, "y": 5 },
+      "id": 708,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "10.0.0",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "last_over_time(stacks_pox5_signer_key_matches{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "instant": true,
+          "legendFormat": "Key",
+          "refId": "A"
+        }
+      ],
+      "title": "Signer Key",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Current-cycle registration, key, and delegated-amount eligibility.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 0, "text": "INELIGIBLE" },
+                "1": { "color": "green", "index": 1, "text": "ELIGIBLE" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 6, "x": 12, "y": 5 },
+      "id": 709,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "10.0.0",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "last_over_time(stacks_pox5_cycle_eligible{service=\"stacks-pox\", host=\"$host\", cycle=\"current\"}[5m])",
+          "instant": true,
+          "legendFormat": "Current",
+          "refId": "A"
+        }
+      ],
+      "title": "Current Cycle",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Next-cycle registration, key, and delegated-amount eligibility.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 0, "text": "INELIGIBLE" },
+                "1": { "color": "green", "index": 1, "text": "ELIGIBLE" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 6, "x": 18, "y": 5 },
+      "id": 710,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "10.0.0",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "last_over_time(stacks_pox5_cycle_eligible{service=\"stacks-pox\", host=\"$host\", cycle=\"next\"}[5m])",
+          "instant": true,
+          "legendFormat": "Next",
+          "refId": "A"
+        }
+      ],
+      "title": "Next Cycle",
+      "type": "stat"
+    },
+    {
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -645,7 +849,7 @@
           }
         ]
       },
-      "gridPos": { "h": 5, "w": 12, "x": 0, "y": 5 },
+      "gridPos": { "h": 5, "w": 12, "x": 0, "y": 8 },
       "id": 330,
       "options": {
         "legend": { "calcs": ["lastNotNull"], "displayMode": "list", "placement": "bottom", "showLegend": true },
@@ -711,7 +915,7 @@
           }
         ]
       },
-      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 5 },
+      "gridPos": { "h": 5, "w": 12, "x": 12, "y": 8 },
       "id": 5,
       "options": {
         "legend": { "calcs": ["lastNotNull"], "displayMode": "list", "placement": "bottom", "showLegend": true },
@@ -733,7 +937,7 @@
     },
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 10 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 13 },
       "id": 600,
       "panels": [],
       "title": "Stacks Alerts",
@@ -741,7 +945,7 @@
     },
     {
       "description": "Current state of Stacks-related alerts",
-      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 11 },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 14 },
       "id": 601,
       "options": {
         "alertInstanceLabelFilter": "{job=\"stacks\"}",
@@ -806,7 +1010,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 3, "w": 16, "x": 8, "y": 11 },
+      "gridPos": { "h": 3, "w": 16, "x": 8, "y": 14 },
       "id": 605,
       "options": {
         "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": false },
@@ -832,7 +1036,7 @@
         "uid": "${DS_LOKI}"
       },
       "description": "Alert history from Grafana alert logs",
-      "gridPos": { "h": 5, "w": 16, "x": 8, "y": 14 },
+      "gridPos": { "h": 5, "w": 16, "x": 8, "y": 17 },
       "id": 602,
       "options": {
         "dedupStrategy": "none",
@@ -859,7 +1063,7 @@
     },
     {
       "collapsed": false,
-      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 19 },
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 },
       "id": 8,
       "panels": [],
       "title": "Logs",
@@ -918,7 +1122,7 @@
           }
         ]
       },
-      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 20 },
+      "gridPos": { "h": 7, "w": 12, "x": 0, "y": 23 },
       "id": 508,
       "options": {
         "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
@@ -1023,7 +1227,7 @@
           }
         ]
       },
-      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 20 },
+      "gridPos": { "h": 7, "w": 12, "x": 12, "y": 23 },
       "id": 502,
       "options": {
         "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true },
@@ -1088,7 +1292,7 @@
         "type": "loki",
         "uid": "${DS_LOKI}"
       },
-      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 27 },
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 30 },
       "id": 503,
       "options": {
         "dedupStrategy": "signature",
@@ -1120,7 +1324,7 @@
         "type": "loki",
         "uid": "${DS_LOKI}"
       },
-      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 27 },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 30 },
       "id": 501,
       "options": {
         "dedupStrategy": "signature",

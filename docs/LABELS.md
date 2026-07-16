@@ -153,7 +153,10 @@ stacks_node_stacks_tip_height{job="stacks"}
 stacks_node_neighbors_outbound{service="stacks-node"}
 
 # Signer metrics only
-stacks_signer_is_registered{service="stacks-signer"}
+stacks_signer_current_reward_cycle{service="stacks-signer"}
+
+# PoX-5 signer-manager eligibility
+stacks_pox5_cycle_eligible{service="stacks-pox", cycle="next"}
 ```
 
 ### Log Queries

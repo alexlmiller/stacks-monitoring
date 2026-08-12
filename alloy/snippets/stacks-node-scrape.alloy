@@ -17,19 +17,19 @@ prometheus.scrape "stacks_services" {
   targets = [
     // Stacks Node - exposes chain height, peer count, etc.
     {
-      __address__ = coalesce(env("STACKS_NODE_METRICS"), "127.0.0.1:9153"),
+      __address__ = coalesce(sys.env("STACKS_NODE_METRICS"), "127.0.0.1:9153"),
       job         = "stacks",
       service     = "stacks-node",
     },
     // Stacks Signer - exposes signer metrics, block responses, etc.
     {
-      __address__ = coalesce(env("STACKS_SIGNER_METRICS"), "127.0.0.1:30001"),
+      __address__ = coalesce(sys.env("STACKS_SIGNER_METRICS"), "127.0.0.1:30001"),
       job         = "stacks",
       service     = "stacks-signer",
     },
     // Bitcoin Node (via bitcoin-exporter) - chain height, difficulty, etc.
     {
-      __address__ = coalesce(env("BITCOIN_METRICS"), "127.0.0.1:9332"),
+      __address__ = coalesce(sys.env("BITCOIN_METRICS"), "127.0.0.1:9332"),
       job         = "stacks",
       service     = "bitcoin-node",
     },
@@ -47,7 +47,7 @@ prometheus.relabel "stacks_labels" {
   // Add host label
   rule {
     target_label = "host"
-    replacement  = coalesce(env("HOST_LABEL"), "stacks-node")
+    replacement  = coalesce(sys.env("HOST_LABEL"), "stacks-node")
   }
 }
 

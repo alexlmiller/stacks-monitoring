@@ -1,156 +1,103 @@
-# Prometheus Configuration
+# Prometheus and vmalert
 
-This directory contains Prometheus alert rules and scrape configuration examples for Stacks monitoring.
+## Scrape configuration
 
-## Alert Rules
+Run file commands from `prometheus/`.
 
-Copy `alerts/stacks.rules.yml` to your Prometheus rules directory:
+Copy the jobs from [`scrape-configs.yml.example`](scrape-configs.yml.example)
+into `prometheus.yml`. The example enforces the required `job="stacks"`,
+`host`, and `service` labels.
+
+Supplied exporters bind loopback by default. Use `127.0.0.1` when Prometheus is
+co-located, or explicitly bind a firewalled private interface for a central
+Prometheus. The Alloy node agent avoids exposing exporter ports remotely.
+
+The canonical intervals and timeout caveats are in
+[`docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md#collection-intervals).
+
+If Alloy scrapes metrics, do not duplicate the same targets in Prometheus.
+After deployment, verify every configured target exists and equals `1`:
+
+```promql
+up{job="stacks"}
+```
+
+An `up == 0` rule cannot detect a target omitted from scrape configuration.
+
+## Alert rules
+
+Install both files:
 
 ```bash
-# For Prometheus
-cp alerts/stacks.rules.yml /etc/prometheus/rules/
-cp alerts/pox.rules.yml /etc/prometheus/rules/
-
-# Verify syntax
+sudo install -m 0644 alerts/stacks.rules.yml /etc/prometheus/rules/stacks.rules.yml
+sudo install -m 0644 alerts/pox.rules.yml /etc/prometheus/rules/pox.rules.yml
 promtool check rules \
   /etc/prometheus/rules/stacks.rules.yml \
   /etc/prometheus/rules/pox.rules.yml
-
-# Reload Prometheus
-curl -X POST http://localhost:9090/-/reload
-# OR
-systemctl reload prometheus
 ```
 
-### Alert Summary
-
-| Alert | Severity | Condition |
-|-------|----------|-----------|
-| **StacksSignerDown** | Critical | Signer metrics unreachable for 3m |
-| **StacksNodeDown** | Critical | Node metrics unreachable for 3m |
-| **BitcoinNodeDown** | Critical | Bitcoin metrics unreachable for 3m |
-| **StacksSignerHighRejection** | Warning | Block rejection rate > 50% |
-| **StacksSignerStateConflicts** | Warning | State machine conflicts detected |
-| **StacksSignerSlowResponse** | Warning | 95th percentile latency > 60s |
-| **StacksNodeLowPeers** | Warning | Peer count < 10 |
-| **StacksBlockExporterDown** | Warning | Optional reference exporter unreachable for 5m |
-| **StacksBlockReferenceApiUnavailable** | Warning | Public latest-block response invalid for 5m |
-| **StacksNodeBehindReference** | Warning | Local node >10 blocks behind a healthy reference for 5m |
-| **StacksPoXWrongChain** | Critical | Exporter is not connected to mainnet |
-| **StacksPoX5ContractNotActive** | Critical | Configured PoX-5 contract is not active |
-| **StacksPoX5ContractReadFailed** | Warning | Required PoX-5 contract reads fail |
-| **StacksPoX5ContractCycleMismatch** | Warning | Core and PoX-5 contract cycles disagree |
-| **StacksPoX5ManagerNotRegistered** | Critical | Signer-manager is not registered |
-| **StacksPoX5SignerKeyMismatch** | Critical | Registered and configured signer keys differ |
-| **StacksPoX5SignerGrantInvalid** | Warning | Signer-key grant is missing or revoked |
-| **StacksPoX5EligibilityStateMismatch** | Warning | Delegation threshold and signer-set membership disagree |
-| **StacksPoX5CurrentCycleIneligible** | Critical | Current-cycle requirements are unmet |
-| **StacksPoX5NextCycleEligibilityWarning** | Warning | Next-cycle requirements are unmet near prepare phase |
-| **StacksPoX5NextCycleEligibilityUrgent** | Critical | Next-cycle requirements are unmet at or after the deadline |
-
-Log-silence alerts require a log backend such as Loki or VictoriaLogs, or a log-derived metric. They are intentionally not included in these Prometheus-only rule files.
-
-## Scrape Configuration
-
-Add these jobs to your `prometheus.yml`:
+Reference the directory from `prometheus.yml`:
 
 ```yaml
-scrape_configs:
-  # Stacks Node metrics
-  - job_name: 'stacks-node'
-    static_configs:
-      - targets: ['your-node:9153']
-        labels:
-          host: 'stacks-node'
-          service: 'stacks-node'
-
-  # Stacks Signer metrics
-  - job_name: 'stacks-signer'
-    static_configs:
-      - targets: ['your-node:30001']
-        labels:
-          host: 'stacks-node'
-          service: 'stacks-signer'
-
-  # PoX-5 signer-manager exporter
-  - job_name: 'stacks-pox'
-    scrape_interval: 60s
-    scrape_timeout: 30s
-    static_configs:
-      - targets: ['your-node:9816']
-        labels:
-          host: 'stacks-node'
-          service: 'stacks-pox'
-
-  # Optional public block-height reference
-  - job_name: 'stacks-block-stats'
-    scrape_interval: 60s
-    scrape_timeout: 15s
-    static_configs:
-      - targets: ['your-node:9817']
-        labels:
-          # Must match the corresponding node and signer host label.
-          host: 'stacks-node'
-          service: 'stacks-block-stats'
-
-  # Bitcoin exporter metrics
-  - job_name: 'bitcoin-node'
-    static_configs:
-      - targets: ['your-node:9332']
-        labels:
-          host: 'stacks-node'
-          service: 'bitcoin-node'
+rule_files:
+  - /etc/prometheus/rules/*.rules.yml
 ```
 
-### Using Alloy Instead
-
-If you're using Grafana Alloy for metric collection (recommended), you don't need these scrape configs in Prometheus. Alloy will scrape and forward metrics directly.
-
-See the [`../alloy`](../alloy) directory for Alloy configurations.
-
-The public reference job is opt-in. Start
-[`../exporters/stacks-block-exporter`](../exporters/stacks-block-exporter)
-before adding it. Its rules produce no alert when the target was never
-configured; Grafana equivalents use `noDataState: OK`.
-
-## VictoriaMetrics
-
-These alert rules are compatible with VictoriaMetrics and vmalert. To use with vmalert:
+Reload with your service manager. The HTTP reload endpoint works only when
+Prometheus starts with `--web.enable-lifecycle`:
 
 ```bash
-# Copy rules
-cp alerts/stacks.rules.yml /etc/vmalert/rules/
-
-# Start vmalert with rules
-vmalert -rule="/etc/vmalert/rules/*.yml" \
-        -datasource.url="http://victoriametrics:8428" \
-        -notifier.url="http://alertmanager:9093"
+curl -fsS -X POST http://127.0.0.1:9090/-/reload
 ```
 
-## Alertmanager Configuration
+For vmalert:
 
-Example Alertmanager route for Stacks alerts:
+```bash
+sudo install -m 0644 alerts/stacks.rules.yml /etc/vmalert/rules/stacks.rules.yml
+sudo install -m 0644 alerts/pox.rules.yml /etc/vmalert/rules/pox.rules.yml
+vmalert \
+  -rule='/etc/vmalert/rules/*.yml' \
+  -datasource.url='http://victoriametrics:8428' \
+  -notifier.url='http://alertmanager:9093'
+```
+
+The files are the complete alert contract; inspect them for exact thresholds,
+durations, severities, annotations, and runbook links. Major groups are:
+
+- Core, signer, and Bitcoin availability
+- block production, peers, signer rejection, conflicts, and latency
+- optional public-reference availability and sustained local lag
+- PoX-5 exporter, Core RPC, chain, and contract health
+- manager registration, key, grant, membership, and current/next eligibility
+
+Registration, key, threshold, and membership failures can also make current or
+next eligibility fail. Configure Alertmanager inhibition if only the root cause
+should page.
+
+`StacksPoX5MonitoringNotConfigured` fires when signer-manager inputs are
+omitted. Disable that rule only when intentionally running the exporter for
+cycle metrics alone.
+
+Log-silence and log-content alerts are not valid Prometheus rules. See
+[`../docs/LOG_ALERTING.md`](../docs/LOG_ALERTING.md).
+
+## Alertmanager example
 
 ```yaml
 route:
-  receiver: 'default'
+  receiver: default
+  group_by: [alertname, host]
   routes:
-    - match:
-        severity: critical
-      receiver: 'pagerduty-critical'
-      continue: true
-    - match_re:
-        service: 'stacks.*|bitcoin.*'
-      receiver: 'stacks-alerts'
-      group_by: ['alertname', 'host']
-      group_wait: 30s
-      group_interval: 5m
-      repeat_interval: 4h
+    - matchers:
+        - severity="critical"
+      receiver: critical
 
-receivers:
-  - name: 'stacks-alerts'
-    slack_configs:
-      - channel: '#stacks-alerts'
-        title: '{{ .Status | toUpper }}: {{ .CommonLabels.alertname }}'
-        text: '{{ .CommonAnnotations.description }}'
+inhibit_rules:
+  - source_matchers:
+      - alertname="StacksNodeDown"
+    target_matchers:
+      - service=~"stacks-signer|stacks-pox"
+    equal: [host]
 ```
+
+Add deployment-specific receivers and credentials outside this repository.

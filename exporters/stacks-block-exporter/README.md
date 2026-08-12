@@ -16,11 +16,16 @@ height is an advisory comparison, not a canonical consensus source: indexing
 lag, reorg processing, rate limits, and API outages can all make it briefly
 disagree with a healthy local node.
 
-Do not put credentials in `STACKS_BLOCK_EXPORTER_API_URL` unless your service
-manager protects its environment file. The exporter never writes the URL into
-metrics or logs.
+Use HTTPS for remote APIs. The exporter accepts any URL supported by Python's
+URL client; it validates only that the JSON response contains a non-negative
+integer `height`. It does not verify the provider, network, or chain. Do not put
+credentials in `STACKS_BLOCK_EXPORTER_API_URL` unless the service manager
+protects its environment file. The exporter never writes the URL into metrics
+or logs.
 
 ## Docker
+
+Run these commands from `exporters/stacks-block-exporter/`.
 
 ```bash
 cp .env.example .env
@@ -32,8 +37,8 @@ curl http://127.0.0.1:9817/metrics
 The Compose example publishes the exporter on host loopback only. Set the
 Prometheus or Alloy scrape target to `127.0.0.1:9817` when the collector runs
 on the host. If the collector is another container, attach both containers to
-a private network and scrape `stacks-block-exporter:9817` instead of exposing
-the port publicly.
+a private network with `docker-compose.collector-network.yml` and scrape
+`stacks-block-exporter:9817`. See [`docker/README.md`](../../docker/README.md).
 
 ## Systemd
 
@@ -68,16 +73,12 @@ examples scrape every 60 seconds to limit public API traffic.
 
 ## Metrics
 
-| Metric | Description |
-|---|---|
-| `stacks_api_latest_block_height` | Last strictly validated public Stacks block height |
-| `stacks_block_exporter_up` | `1` when the current refresh succeeds, otherwise `0` |
-| `stacks_block_exporter_last_success_timestamp_seconds` | Unix timestamp of the last valid public response |
+The canonical metric and label catalog is
+[`docs/METRICS.md`](../../docs/METRICS.md).
 
-On a failed refresh, the exporter preserves its last valid height and timestamp
-for continuity but sets `stacks_block_exporter_up` to `0`. Dashboard and alert
-queries gate comparisons on that health metric, so cached data cannot produce a
-false node-divergence alert.
+On a failed refresh, the exporter sets `stacks_block_exporter_up` to `0` and
+preserves its last valid height and timestamp. Supplied comparison queries
+require current health, so cached data cannot produce a divergence alert.
 
 The HTTP server handles requests on separate threads, while a refresh lock
 serializes concurrent `/metrics` calls and cache updates. `/health` does not

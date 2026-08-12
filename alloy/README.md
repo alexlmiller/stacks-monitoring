@@ -1,169 +1,91 @@
-# Grafana Alloy Configuration
+# Grafana Alloy
 
-This directory contains Grafana Alloy configurations for collecting and processing Stacks-related metrics and logs.
+Alloy scrapes Stacks metrics, collects logs, and forwards them to storage. The
+files in this directory are examples; review endpoints and credentials before
+deployment.
 
-## Architecture
+## Choose a configuration
 
-```
-┌─────────────────────────────────────────┐
-│            Node Server                   │
-│  (stacks-node, stacks-signer, bitcoin)  │
-│                                          │
-│  ┌────────────────────────────────────┐ │
-│  │          Alloy Agent               │ │
-│  │  - Scrapes metrics (:9153, :30001) │ │
-│  │  - Collects journal logs           │ │
-│  │  - Extracts log levels             │ │
-│  └────────────────┬───────────────────┘ │
-└───────────────────┼─────────────────────┘
-                    │
-                    ▼
-┌─────────────────────────────────────────┐
-│         Monitoring Hub (optional)        │
-│                                          │
-│  ┌────────────────────────────────────┐ │
-│  │          Alloy Hub                 │ │
-│  │  - Receives logs from agents       │ │
-│  │  - Parses Stacks log format        │ │
-│  │  - Extracts fields (tx_id, etc.)   │ │
-│  └────────────────┬───────────────────┘ │
-└───────────────────┼─────────────────────┘
-                    │
-        ┌───────────┴───────────┐
-        ▼                       ▼
-┌──────────────┐       ┌──────────────┐
-│ Prometheus/  │       │   Loki/      │
-│VictoriaMetrics│       │VictoriaLogs  │
-└──────────────┘       └──────────────┘
-```
+| File | Use |
+|---|---|
+| `examples/node-vm-complete.alloy` | Node agent: Core, signer, Bitcoin, PoX-5, system metrics, and logs |
+| `examples/monitoring-hub-complete.alloy` | Optional log receiver and structured log parser |
+| `snippets/stacks-node-scrape.alloy` | Core, signer, and Bitcoin scrape blocks |
+| `snippets/pox-exporter-scrape.alloy` | PoX-5 scrape |
+| `snippets/stacks-block-exporter-scrape.alloy` | Optional public-height scrape |
+| `snippets/stacks-log-collection.alloy` | Journal and file sources |
+| `snippets/stacks-level-extraction.alloy` | Log-level extraction |
+| `snippets/stacks-log-parsing.alloy` | Structured Stacks log parsing |
 
-## Snippets
+The complete node example includes PoX-5 scraping. It does not include the
+public-height exporter; add that snippet only after explicitly enabling the
+exporter. Snippets expect metric output at
+`prometheus.remote_write.default.receiver` and log output at
+`loki.write.default.receiver`.
 
-Copy-paste ready configurations for integrating into your existing Alloy setup:
+## Node-agent variables
 
-| File | Purpose |
-|------|---------|
-| `snippets/stacks-node-scrape.alloy` | Scrape metrics from Stacks node/signer |
-| `snippets/pox-exporter-scrape.alloy` | Scrape the optional PoX-5 exporter |
-| `snippets/stacks-block-exporter-scrape.alloy` | Opt in to the public block-height reference exporter |
-| `snippets/stacks-log-collection.alloy` | Collect logs from journal/files |
-| `snippets/stacks-level-extraction.alloy` | Extract log levels (INFO/WARN/ERROR) |
-| `snippets/stacks-log-parsing.alloy` | Parse Stacks log format, extract fields |
+| Variable | Default |
+|---|---|
+| `HOST_LABEL` | `stacks-node` |
+| `METRICS_TARGET_URL` | `http://localhost:9090/api/v1/write` |
+| `LOGS_TARGET_URL` | `http://localhost:3100/loki/api/v1/push` |
+| `STACKS_NODE_METRICS` | `127.0.0.1:9153` |
+| `STACKS_SIGNER_METRICS` | `127.0.0.1:30001` |
+| `BITCOIN_METRICS` | `127.0.0.1:9332` |
+| `POX_EXPORTER_METRICS` | `127.0.0.1:9816` |
+| `STACKS_BLOCK_EXPORTER_METRICS` | `127.0.0.1:9817`; optional snippet only |
 
-## Examples
+The Docker example also sets `HOST_PROC_PATH`, `HOST_ROOT_PATH`,
+`HOST_SYS_PATH`, and `JOURNAL_PATH`; native installations use Alloy defaults.
 
-Complete example configurations:
+Set `HOST_LABEL` to the same stable value for all services on one node.
+Prometheus accepts remote write only when started with
+`--web.enable-remote-write-receiver`; VictoriaMetrics accepts the documented
+write endpoint by default.
 
-| File | Purpose |
-|------|---------|
-| `examples/node-vm-complete.alloy` | Full agent config for your node server |
-| `examples/monitoring-hub-complete.alloy` | Full hub config (optional, for log parsing) |
+## Deploy
 
-## Configuration
+Run file commands from `alloy/`.
 
-### Environment Variables
+Install Alloy using the
+[official Linux instructions](https://grafana.com/docs/alloy/latest/set-up/install/linux/)
+or use [`../docker/README.md`](../docker/README.md).
 
-Most snippets support environment variable substitution:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `ALLOY_HOST_LABEL` | `stacks-node` | Host label for metrics/logs |
-| `METRICS_TARGET_URL` | - | Prometheus/VictoriaMetrics remote write URL |
-| `LOGS_TARGET_URL` | - | Loki/VictoriaLogs push URL |
-| `STACKS_NODE_METRICS` | `127.0.0.1:9153` | Stacks node metrics endpoint |
-| `STACKS_SIGNER_METRICS` | `127.0.0.1:30001` | Stacks signer metrics endpoint |
-| `BITCOIN_METRICS` | `127.0.0.1:9332` | Bitcoin exporter endpoint |
-| `STACKS_BLOCK_EXPORTER_METRICS` | `127.0.0.1:9817` | Optional public height-reference exporter endpoint |
-
-The block-reference snippet is intentionally not part of the default complete
-agent configuration. Start the exporter and include the snippet only when you
-want outbound public API comparison. Set `HOST_LABEL` to the same value used by
-the local Stacks node so PromQL can join both series.
-
-### Choosing Your Setup
-
-**Simple (Direct):** Node → Prometheus/Loki
-- Use `node-vm-complete.alloy` on your node server
-- Logs go directly to Loki with basic level extraction
-- Good for single-node setups
-
-**Advanced (Hub):** Node → Hub → Storage
-- Use `node-vm-complete.alloy` on node server (forward to hub)
-- Use `monitoring-hub-complete.alloy` on monitoring server
-- Advanced log parsing with field extraction
-- Better for multi-node setups or when you want rich labels
-
-## Log Parsing Pipeline
-
-The Stacks log parsing pipeline extracts structured fields from Rust logs:
-
-### Input Format
-```
-LEVEL [timestamp] [file:line] [context] message, key: value, ...
-```
-
-### Example
-```
-INFO [1765243525.041182] [stackslib/src/net/p2p.rs:2102] [p2p:(20444,20443)] Dropping neighbor!, event id: 532, public key: c0fe420d...
-```
-
-### Extracted Labels
-
-| Label | Example | Description |
-|-------|---------|-------------|
-| `level` | `INFO` | Log level |
-| `source_file` | `stackslib/src/net/p2p.rs:2102` | Rust source location |
-| `component` | `p2p` | Component name |
-| `block_height` | `123456` | Current block height |
-| `tx_id` | `0934cadf...` | Transaction hash |
-| `block_id` | `fb0a620f...` | Block hash |
-| `peer_addr` | `192.168.1.5` | Peer IP address |
-| `signer_sig_hash` | `abc123...` | Signature hash |
-| `public_key` | `02abc...` | Public key |
-| `stackerdb_name` | `signers-0-1` | StackerDB contract |
-
-## Installation
-
-### Install Alloy
+For the packaged Linux service:
 
 ```bash
-# Download latest release
-ALLOY_VERSION="1.12.0"
-curl -Lo /tmp/alloy.zip https://github.com/grafana/alloy/releases/download/v${ALLOY_VERSION}/alloy-linux-amd64.zip
-unzip /tmp/alloy.zip -d /tmp
-sudo mv /tmp/alloy-linux-amd64 /usr/local/bin/alloy
-sudo chmod +x /usr/local/bin/alloy
-
-# Create user and directories
-sudo useradd -r -s /bin/false alloy
-sudo mkdir -p /etc/alloy /var/lib/alloy/data
-sudo chown -R alloy:alloy /var/lib/alloy
+sudo install -o root -g alloy -m 0640 \
+  examples/node-vm-complete.alloy /etc/alloy/config.alloy
+sudoedit /etc/default/alloy
+sudo -u alloy alloy validate /etc/alloy/config.alloy
+sudo systemctl reload alloy
+curl -fsS http://127.0.0.1:12345/-/ready
+curl -fsS http://127.0.0.1:12345/-/healthy
 ```
 
-### Deploy Configuration
+Use [`../systemd/README.md`](../systemd/README.md) when installing the supplied
+standalone service instead of Grafana's package service.
 
-```bash
-# Copy your chosen configuration
-sudo cp examples/node-vm-complete.alloy /etc/alloy/config.alloy
+## Log parsing
 
-# Edit with your settings
-sudo vim /etc/alloy/config.alloy
+The node example extracts only `level` and stable service labels. The optional
+hub parser can promote fields such as transaction IDs, block IDs, public keys,
+and peer addresses. These fields are high-cardinality; remove them from
+`stage.labels` unless they are required for queries.
 
-# Install systemd service
-sudo cp ../systemd/alloy.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now alloy
+For VictoriaLogs, configure only stable stream fields:
+
+```text
+?_stream_fields=job,host,service,level
 ```
 
-### Verify
+## Verify
 
 ```bash
-# Check status
+alloy validate /etc/alloy/config.alloy
 systemctl status alloy
-
-# View logs
-journalctl -u alloy -f
-
-# Access debug UI (if enabled)
-curl http://localhost:12345/ready
+journalctl -u alloy -n 100 --no-pager
+curl -fsS http://127.0.0.1:12345/-/ready
+curl -fsS http://127.0.0.1:12345/-/healthy
 ```

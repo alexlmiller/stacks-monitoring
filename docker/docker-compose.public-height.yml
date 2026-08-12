@@ -1,0 +1,10 @@
+services:
+  alloy:
+    volumes:
+      - ../alloy/examples/node-vm-complete.alloy:/etc/alloy/config.d/00-node-vm-complete.alloy:ro
+      - ../alloy/snippets/stacks-block-exporter-scrape.alloy:/etc/alloy/config.d/10-stacks-block-exporter.alloy:ro
+    command:
+      - run
+      - /etc/alloy/config.d
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data

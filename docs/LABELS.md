@@ -1,233 +1,85 @@
-# Label Schema
+# Label contract
 
-This document describes the labeling conventions used throughout the Stacks monitoring stack.
+Use the same labels for Prometheus metrics and log streams. The supplied
+dashboard and alerts assume this contract.
 
-## Standard Labels
+## Required labels
 
-### Core Labels
+| Label | Value |
+|---|---|
+| `job` | `stacks` |
+| `host` | Stable node identifier, such as `stacks-mainnet-1` |
+| `service` | One value from the table below |
 
-| Label | Required | Description | Example |
-|-------|----------|-------------|---------|
-| `job` | Yes | Logical grouping of targets | `stacks` |
-| `host` | Yes | Source machine identifier | `stacks-node-1` |
-| `service` | Yes | Service within the host | `stacks-node`, `stacks-signer`, `bitcoin-node` |
-| `instance` | Auto | Target address (added by Prometheus) | `localhost:9153` |
+Prometheus adds `instance` from the scrape target. Do not use it to join
+services; use `host`.
 
-### Log-Specific Labels
+## Service values
 
-| Label | Source | Description | Example |
-|-------|--------|-------------|---------|
-| `level` | Extracted | Log severity level | `INFO`, `WARN`, `ERROR`, `DEBUG` |
-| `unit` | Journal | Systemd unit name | `stacks-node.service` |
-| `filename` | File | Source log file | `/var/log/stacks/signer.log` |
+| `service` | Source |
+|---|---|
+| `stacks-node` | Stacks Core metrics or logs |
+| `stacks-signer` | Stacks Signer metrics or logs |
+| `bitcoin-node` | Bitcoin exporter metrics or bitcoind logs |
+| `stacks-pox` | PoX-5 exporter metrics |
+| `stacks-block-stats` | Optional public-height exporter metrics |
+| `system` | Host metrics |
 
-## Label Values
+Every service on one physical or virtual node must use the same `host` value.
+This is required for node, signer, and public-height comparisons.
 
-### job
+## Log labels
 
-Use a consistent job name across all Stacks-related metrics:
+Alloy emits the core labels above and, when parsed, uppercase `level` values:
+`TRACE`, `DEBUG`, `INFO`, `WARN`, or `ERROR`.
 
-```
-job="stacks"
-```
+The hub parsing example can also promote `source_file`, `component`,
+`block_height`, `tx_id`, `block_id`, `peer_addr`, `signer_sig_hash`,
+`public_key`, `signer_pubkey`, and `stackerdb_name`. Several of these are
+high-cardinality. Remove them from `stage.labels` if they are not queried.
 
-This allows querying all Stacks metrics together while using `service` to differentiate.
+For VictoriaLogs ingestion, use the stable fields as stream fields:
 
-### host
-
-Use meaningful, stable hostnames:
-
-```
-# Good
-host="stacks-prod-1"
-host="stacks-testnet"
-host="signer-mainnet"
-
-# Bad (too generic)
-host="server1"
-host="node"
-
-# Bad (contains timestamps or dynamic values)
-host="stacks-node-2024-01-15"
-```
-
-### service
-
-Standard service names:
-
-| Value | Description |
-|-------|-------------|
-| `stacks-node` | Stacks blockchain node |
-| `stacks-signer` | Stacks signer service |
-| `bitcoin-node` | Bitcoin node via exporter |
-| `stacks-pox` | Optional PoX cycle exporter |
-| `stacks-block-stats` | Optional public block-height reference exporter |
-| `system` | Optional node/system exporter |
-
-### level
-
-Log levels extracted from Stacks logs:
-
-| Value | Description |
-|-------|-------------|
-| `DEBUG` | Detailed debugging information |
-| `INFO` | Normal operational messages |
-| `WARN` | Warning conditions |
-| `ERROR` | Error conditions |
-| `TRACE` | Very verbose tracing output |
-
-## Alloy Relabeling
-
-### Metrics Relabeling
-
-```alloy
-// Add consistent labels to scraped metrics
-prometheus.relabel "add_labels" {
-  forward_to = [prometheus.remote_write.default.receiver]
-
-  rule {
-    target_label = "job"
-    replacement  = "stacks"
-  }
-
-  rule {
-    target_label = "host"
-    replacement  = env("HOST_LABEL")
-  }
-
-  // Service from scrape job
-  rule {
-    source_labels = ["__meta_scrape_job"]
-    target_label  = "service"
-  }
-}
-```
-
-### Log Label Processing
-
-```alloy
-// Extract level from Stacks log format
-loki.process "extract_level" {
-  forward_to = [loki.write.default.receiver]
-
-  // Match: INFO [...] or WARN [...] etc
-  stage.regex {
-    expression = `^(?P<level>\w+)\s+\[`
-  }
-
-  stage.labels {
-    values = {
-      level = "",
-    }
-  }
-
-  // Keep the uppercase severity emitted by Stacks services.
-}
-```
-
-## Query Examples
-
-### By Job (All Stacks)
-
-```promql
-# All metrics for stacks job
-{job="stacks"}
-
-# Up status for all services
-up{job="stacks"}
-```
-
-### By Host
-
-```promql
-# Metrics from specific host
-stacks_node_stacks_tip_height{host="stacks-prod-1"}
-
-# Compare across hosts
-stacks_node_stacks_tip_height{job="stacks"}
-```
-
-### By Service
-
-```promql
-# Node metrics only
-stacks_node_neighbors_outbound{service="stacks-node"}
-
-# Signer metrics only
-stacks_signer_current_reward_cycle{service="stacks-signer"}
-
-# PoX-5 signer-manager eligibility
-stacks_pox5_cycle_eligible{service="stacks-pox", cycle="next", reward_cycle="142"}
-```
-
-PoX-5 per-cycle metrics use `cycle="current|next"` for dashboard-friendly relative selection and `reward_cycle="<absolute-id>"` for unambiguous boundary analysis.
-
-### Log Queries
-
-```logql
-# All Stacks logs
-{job="stacks"}
-
-# Errors only
-{job="stacks", level="ERROR"}
-
-# Specific host and service
-{host="stacks-prod-1", service="stacks-signer"}
-
-# Pattern match in errors
-{job="stacks", level="ERROR"} |= "connection refused"
-```
-
-## Grafana Variables
-
-Dashboard variables for filtering:
-
-```
-# Job variable
-label_values(up, job)
-
-# Host variable
-label_values(up{job="$job"}, host)
-
-# Service variable
-label_values(up{job="$job", host=~"$host"}, service)
-```
-
-## Best Practices
-
-### DO
-
-1. **Use emitted log levels consistently**: Stacks services emit uppercase levels such as `level="INFO"`
-2. **Keep cardinality low**: Use enumerated values, not free-form text
-3. **Be consistent**: Same label names across metrics and logs
-4. **Use service granularity**: Differentiate by service, not port number
-
-### DON'T
-
-1. **Don't include IPs in labels**: Use hostnames instead
-2. **Don't include timestamps**: Labels should be static
-3. **Don't over-label**: Only add labels you'll filter/group by
-4. **Don't use PII**: No email addresses, API keys, etc.
-
-## Label Cardinality
-
-Keep total cardinality manageable:
-
-| Label | Max Values | Notes |
-|-------|------------|-------|
-| `job` | 1-5 | Typically just `stacks` |
-| `host` | <100 | One per monitored server |
-| `service` | 3-5 | Fixed set of services |
-| `level` | 5 | DEBUG/INFO/WARN/ERROR/TRACE |
-
-**Target**: < 1000 unique label combinations per metric name
-
-## VictoriaLogs Stream Fields
-
-When using VictoriaLogs, configure stream fields for efficient querying:
-
-```
+```text
 ?_stream_fields=job,host,service,level
 ```
 
-This enables fast filtering on these high-value labels.
+## PoX-5 cycle labels
+
+Per-cycle PoX-5 metrics include both:
+
+- `cycle="current"` or `cycle="next"` for dashboard selection
+- `reward_cycle="<absolute-id>"` for boundary analysis
+
+Relative labels follow the local node's `/v2/pox` cycle. They do not follow a
+temporarily lagging PoX-5 contract cycle.
+
+## Examples
+
+```promql
+# All services on one node
+up{job="stacks",host="stacks-mainnet-1"}
+
+# Next-cycle signer-manager eligibility
+stacks_pox5_cycle_eligible{
+  job="stacks",
+  host="stacks-mainnet-1",
+  service="stacks-pox",
+  cycle="next"
+}
+
+# Local and public heights join on host
+max by (host) (stacks_node_stacks_tip_height{service="stacks-node"})
+max by (host) (stacks_api_latest_block_height{service="stacks-block-stats"})
+```
+
+```logql
+{job="stacks",host="stacks-mainnet-1",service="stacks-signer",level="WARN"}
+```
+
+## Rules
+
+- Keep `job`, `host`, and `service` stable.
+- Do not place timestamps, secrets, or free-form messages in labels.
+- Use a different `host` value for each monitored node.
+- Change dashboard and alert selectors together if service names are changed.

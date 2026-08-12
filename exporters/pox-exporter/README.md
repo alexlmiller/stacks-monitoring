@@ -1,41 +1,43 @@
-# Stacks PoX-5 Exporter
+# Stacks PoX-5 exporter
 
-Prometheus exporter for PoX-5 mainnet cycle, signer-manager, and signer-set eligibility monitoring. It queries a local Stacks Core RPC endpoint and has no runtime dependencies outside the Python standard library.
+Prometheus exporter for PoX-5 cycle, signer-manager, and signer-set
+eligibility. It reads local Stacks Core RPC and uses only the Python standard
+library.
 
-## What it monitors
+## Snapshot model
 
-- Current and next PoX reward cycles
-- Blocks remaining until prepare and reward phases
-- Stacks chain ID and node version
-- Signer-manager registration and registered signer key
-- Signer-key grant validity
-- Current-cycle and next-cycle delegated STX
-- Signer-set threshold, on-chain membership, and derived eligibility
-- Active PoX contract identity and reward-cycle alignment
-- Stable, tip-pinned snapshots across every PoX-5 contract read
-
-The exporter calls `/v2/info`, `/v3/tenures/info`, `/v2/pox`, and PoX-5 read-only contract functions. It obtains the canonical Core tip from `/v3/tenures/info`, pins `/v2/pox` and every contract call to that tip, and verifies that the burn tip and chain identity stay stable around those reads. Normal Stacks-tip progress is accepted because every stateful read remains pinned to one coherent anchor. It does not require a Hiro extended API.
+The exporter gets a canonical tip from `/v3/tenures/info`, pins `/v2/pox` and
+every PoX-5 read-only call to that tip, then verifies the burn tip and chain
+identity. Normal Stacks-tip progress is accepted because stateful reads share
+one anchor. Hiro's extended API is not used.
 
 ## Quick start
+
+Run these commands from `exporters/pox-exporter/`.
 
 ### Docker
 
 ```bash
 cp .env.example .env
-# Edit .env with the signer-manager principal and signer public key.
-export STACKS_NODE_URL=http://stacks-node:20443
-export SIGNER_MANAGER_PRINCIPAL=SP123....signer-manager
-export SIGNER_PUBLIC_KEY=03abcdef...
-
+chmod 600 .env
+# Set SIGNER_MANAGER_PRINCIPAL and SIGNER_PUBLIC_KEY in .env.
 docker compose up -d
+curl -fsS http://127.0.0.1:9816/metrics \
+  | grep -E '^(stacks_pox_(node_info_up|up)|stacks_pox5_(configured|active_contract|contract_up)) '
 ```
+
+The Compose default reaches Core through `host.docker.internal:20443`. If Core
+runs in another container, attach both projects to a private network and use
+its container DNS name. For the supplied Docker Alloy agent, follow the exact
+shared-network commands in [`docker/README.md`](../../docker/README.md).
 
 ### Systemd
 
 ```bash
-sudo cp pox-exporter.py /opt/pox-exporter/
-sudo cp systemd/pox-exporter.service /etc/systemd/system/
-sudo cp systemd/pox-exporter.env /etc/default/pox-exporter
+sudo install -d -o root -g root -m 0755 /opt/pox-exporter
+sudo install -o root -g root -m 0755 pox-exporter.py /opt/pox-exporter/pox-exporter.py
+sudo install -o root -g root -m 0644 systemd/pox-exporter.service /etc/systemd/system/pox-exporter.service
+sudo install -o root -g root -m 0600 systemd/pox-exporter.env /etc/default/pox-exporter
 sudoedit /etc/default/pox-exporter
 sudo systemctl daemon-reload
 sudo systemctl enable --now pox-exporter
@@ -63,71 +65,51 @@ python3 pox-exporter.py
 | `SIGNER_PUBLIC_KEY` | empty | Compressed signer public key as 66 hex characters |
 | `EXPECTED_CHAIN_ID` | `0x00000001` | Expected Stacks mainnet chain ID |
 
-Cycle metrics remain available if signer-manager configuration is omitted. `stacks_pox5_configured` is `0` and contract-derived signer metrics are withheld until both signer-manager inputs are provided.
+Cycle metrics remain available when signer-manager configuration is omitted.
+`stacks_pox5_configured` reports only whether both inputs are nonempty. Invalid
+values fail later validation, set contract health to `0`, and withhold signer
+metrics.
 
 ## Metrics
 
-### Cycle and chain
+The canonical metric and label catalog is
+[`docs/METRICS.md`](../../docs/METRICS.md). Important semantics:
 
-| Metric | Description |
+- `stacks_pox_blocks_until_prepare_phase` becomes negative after the prepare
+  phase starts.
+- `current` and `next` are anchored to `/v2/pox`; `reward_cycle` preserves the
+  absolute cycle ID.
+- eligibility requires registration, signer-key equality, sufficient
+  delegation, and on-chain membership.
+- grant validity is separate: revocation blocks future registration calls but
+  does not remove an existing registration.
+
+## Failure behavior
+
+`/metrics` fails closed while retaining enough stage metrics to identify the
+source:
+
+| Condition | Result |
 |---|---|
-| `stacks_pox_up` | Valid, stable `/v2/pox` snapshot health |
-| `stacks_pox_node_info_up` | Valid, stable `/v2/info` + `/v3/tenures/info` chain anchor health |
-| `stacks_pox_expected_chain` | Whether the node chain ID matches `EXPECTED_CHAIN_ID` |
-| `stacks_pox_chain_id` | Numeric chain ID reported by the node |
-| `stacks_pox_node_info` | Chain ID and server version labels |
-| `stacks_pox_blocks_until_prepare_phase` | Blocks until the next prepare phase |
-| `stacks_pox_blocks_until_reward_phase` | Blocks until the next reward phase |
-| `stacks_pox_current_cycle` | Current reward cycle |
-| `stacks_pox_next_cycle` | Next reward cycle |
-| `stacks_pox_current_burn_height` | Current Bitcoin burn block height |
-| `stacks_pox_next_prepare_start_block` | Next prepare-phase start height |
-| `stacks_pox_next_reward_start_block` | Next reward-phase start height |
-| `stacks_pox_cycle_length` | Cycle length returned by the node |
-| `stacks_pox_prepare_length` | Prepare-phase length returned by the node |
-| `stacks_pox_reward_length` | Derived reward-phase length |
+| Anchor, burn tip, or network snapshot invalid | Node, PoX, and contract health are `0`; derived metrics are withheld |
+| Anchor valid; `/v2/pox` invalid | Node metadata remains; PoX and contract health are `0` |
+| Unconfigured, inactive contract, invalid input, or contract-call failure | Cycle metrics remain; contract health is `0`; signer metrics are withheld |
+| Healthy configured scrape | All metrics are emitted |
 
-`stacks_pox_blocks_until_prepare_phase` becomes negative after the prepare phase begins. This is expected; the urgent next-cycle eligibility alert remains active at and after that deadline.
-
-### PoX-5 signer-manager
-
-| Metric | Description |
-|---|---|
-| `stacks_pox5_configured` | Whether signer-manager inputs are configured |
-| `stacks_pox5_active_contract` | Whether `/v2/pox` identifies the configured PoX-5 contract as active |
-| `stacks_pox5_contract_up` | Whether all required contract reads succeeded |
-| `stacks_pox5_manager_registered` | Whether the signer-manager is registered |
-| `stacks_pox5_signer_key_matches` | Whether the registered key matches `SIGNER_PUBLIC_KEY` |
-| `stacks_pox5_signer_grant_valid` | Whether the signer-key grant exists and remains valid |
-| `stacks_pox5_signer_set_min_ustx` | Contract-reported signer-set threshold |
-| `stacks_pox5_contract_reward_cycle` | Contract-reported current reward cycle |
-| `stacks_pox5_contract_cycle_aligned` | Whether PoX-5 and `/v2/pox` report the same current reward cycle |
-| `stacks_pox5_delegated_ustx{cycle="current|next",reward_cycle="..."}` | Delegated amount by relative and absolute cycle |
-| `stacks_pox5_delegation_shortfall_ustx{cycle="current|next",reward_cycle="..."}` | Amount below the signer-set threshold |
-| `stacks_pox5_signer_set_member{cycle="current|next",reward_cycle="..."}` | On-chain signer-set membership |
-| `stacks_pox5_threshold_membership_consistent{cycle="current|next",reward_cycle="..."}` | Whether threshold and membership results agree |
-| `stacks_pox5_cycle_eligible{cycle="current|next",reward_cycle="..."}` | Derived registration, key, threshold, and membership eligibility |
-
-`stacks_pox5_cycle_eligible` verifies contract registration, signer-key equality, delegated amount at or above the contract threshold, and membership returned by `signer-set-contains-for-cycle`.
-
-The relative `current` and `next` labels are anchored to the local node's `/v2/pox` cycle, while `reward_cycle` preserves the absolute cycle ID. This avoids relabeling the active cycle when PoX-5 contract state briefly trails the burnchain at a boundary. `stacks_pox5_contract_cycle_aligned` reports that lag explicitly. Malformed, partial, wrong-contract, or unstable Core responses fail closed without emitting derived eligibility metrics.
-
-Grant validity is reported separately because revoking a grant prevents future registration calls but does not by itself remove an existing signer registration.
+`stacks_pox5_contract_up` is `1` only when both signer inputs are present, the
+configured contract is active, and all required calls and decoding succeed.
+Only anchor, burn-tip, or network instability retries the snapshot; contract
+call and decoding failures do not.
 
 ## Alerts
 
-The supplied rules cover:
+The complete alert contract is
+[`prometheus/alerts/pox.rules.yml`](../../prometheus/alerts/pox.rules.yml).
 
-- exporter and Core RPC availability
-- wrong-chain detection
-- missing PoX-5 configuration
-- contract read failures
-- signer-manager registration and signer-key mismatch
-- missing or revoked signer-key grant
-- current-cycle ineligibility
-- next-cycle eligibility warnings before the prepare phase
-
-See [prometheus/alerts/pox.rules.yml](../../prometheus/alerts/pox.rules.yml).
+`StacksPoX5MonitoringNotConfigured` fires when either signer-manager input is
+absent. Disable it only for intentional cycle-only monitoring. Registration,
+key, threshold, or membership failures can also trigger eligibility alerts;
+use alert inhibition if that fanout is unwanted.
 
 ## Endpoints
 
@@ -135,6 +117,15 @@ See [prometheus/alerts/pox.rules.yml](../../prometheus/alerts/pox.rules.yml).
 |---|---|
 | `/metrics` | Prometheus exposition format |
 | `/health` | Process health response |
+
+`/health` is liveness only. `/metrics` returns HTTP 200 when a source stage
+fails; stage health becomes `0` and dependent metrics are withheld. Expected
+failures are represented in metrics rather than application logs.
+
+The server is single-threaded and one scrape performs sequential Core calls.
+The supplied 30-second collector timeout covers normally fast local RPC; it is
+not a worst-case exporter runtime bound. Alert on Prometheus `up` and the stage
+health metrics.
 
 ## Requirements
 

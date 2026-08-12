@@ -3,7 +3,7 @@ services:
     build: .
     container_name: pox-exporter
     ports:
-      - "${POX_EXPORTER_PORT:-9816}:9816"
+      - "127.0.0.1:${POX_EXPORTER_PORT:-9816}:9816"
     environment:
       - STACKS_NODE_URL=${STACKS_NODE_URL:-http://host.docker.internal:20443}
       - POX_EXPORTER_PORT=9816

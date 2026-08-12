@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Consolidated v2 documentation around one install flow, label contract, metric reference, and alert runbook.
+- Corrected Docker Alloy endpoint wiring, added PoX-5 scraping to the complete node example, and replaced deprecated Alloy `env()` calls with `sys.env()`.
+- Added validation for documentation links, alert runbook anchors, exporter metric coverage, and Alloy configuration.
+- Restricted the PoX-5 Docker port to host loopback and clarified Grafana datasource placeholder replacement.
+- Health-gated PoX-5 dashboard values and selected the newest absolute cycle at reward-cycle boundaries.
+- Added reproducible private-network overrides for Docker collectors and exporters.
+
 ## [2.0.0] - 2026-08-12
 
 ### Added
@@ -45,9 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `STACKER_ADDRESSES` and `STACKER_API_URL` are no longer used by the PoX exporter; all PoX-5 state now comes from the configured local Stacks Core RPC endpoint.
 - Update queries that use `stacks_pox_registered_next_cycle` or `stacks_pox_info`, and update alert routing or silences that refer to the retired alert names listed above.
 - Native exporter installations now require Python 3.9 or newer.
-- Use a 60-second PoX exporter scrape interval and a 30-second scrape timeout to accommodate the pinned local Core reads.
+- Use the supplied 60-second PoX exporter scrape interval and 30-second collector timeout for normally fast local Core reads; the timeout is not a worst-case exporter runtime bound.
 - Install both `prometheus/alerts/stacks.rules.yml` and `prometheus/alerts/pox.rules.yml` when using Prometheus or VictoriaMetrics rule evaluation.
-- The public height-reference exporter is optional. If enabled, scrape it with `service="stacks-block-stats"` and the same `host` label as the local Stacks node.
+- The public-height exporter is optional. If enabled, scrape it with `service="stacks-block-stats"` and the same `host` label as the local Stacks node.
 
 ## [1.2.0] - 2026-05-27
 

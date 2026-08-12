@@ -14,7 +14,7 @@
 prometheus.scrape "stacks_block_exporter" {
   targets = [
     {
-      __address__ = coalesce(env("STACKS_BLOCK_EXPORTER_METRICS"), "127.0.0.1:9817"),
+      __address__ = coalesce(sys.env("STACKS_BLOCK_EXPORTER_METRICS"), "127.0.0.1:9817"),
       job         = "stacks",
       service     = "stacks-block-stats",
     },
@@ -31,7 +31,7 @@ prometheus.relabel "stacks_block_exporter_labels" {
 
   rule {
     target_label = "host"
-    replacement  = coalesce(env("HOST_LABEL"), "stacks-node")
+    replacement  = coalesce(sys.env("HOST_LABEL"), "stacks-node")
   }
 }
 

@@ -223,8 +223,8 @@ groups:
         execErrState: Alerting
         for: 5m
         annotations:
-          summary: "Stacks block reference exporter is down"
-          description: "The optional block reference exporter is unreachable. Node-vs-reference comparison is unavailable."
+          summary: "Stacks public-height exporter is down"
+          description: "The optional public-height exporter is unreachable. Node-vs-reference comparison is unavailable."
         labels:
           alertname: stacks-block-exporter-down
           service: stacks-block-stats
@@ -731,7 +731,7 @@ groups:
 
       # Stacks Core RPC health
       - uid: stacks-pox-api-unreachable
-        title: "PoX-5 Exporter Cannot Reach Stacks Core"
+        title: "PoX-5 Core Snapshot Invalid or Unavailable"
         condition: C
         data:
           - refId: A
@@ -740,7 +740,7 @@ groups:
               to: 0
             datasourceUid: PROMETHEUS_DATASOURCE_UID
             model:
-              expr: 'min(stacks_pox_up or stacks_pox_node_info_up)'
+              expr: 'min by (host) (stacks_pox_up or stacks_pox_node_info_up)'
               instant: true
               refId: A
           - refId: B
@@ -760,8 +760,8 @@ groups:
         execErrState: Alerting
         for: 5m
         annotations:
-          summary: "PoX-5 exporter cannot reach Stacks Core"
-          description: "The exporter cannot obtain a stable snapshot from /v2/info, /v3/tenures/info, and /v2/pox on its configured Stacks Core node."
+          summary: "PoX-5 Core snapshot is invalid or unavailable"
+          description: "The exporter cannot obtain a valid, stable snapshot from /v2/info, /v3/tenures/info, and /v2/pox. Check reachability, schema validity, and snapshot stability."
         labels:
           alertname: stacks-pox-api-unreachable
           service: stacks-pox
@@ -887,7 +887,7 @@ groups:
 
       # PoX-5 contract read health
       - uid: stacks-pox5-contract-read-failed
-        title: "PoX-5 Contract Read Failed"
+        title: "PoX-5 Contract Snapshot Invalid or Unavailable"
         condition: C
         data:
           - refId: A
@@ -916,8 +916,8 @@ groups:
         execErrState: Alerting
         for: 5m
         annotations:
-          summary: "PoX-5 contract reads are failing"
-          description: "Check PoX-5 activation, contract configuration, and Stacks Core RPC logs."
+          summary: "PoX-5 contract snapshot is invalid or unavailable"
+          description: "Check the configured principal and key, contract-call results, decoded responses, and Stacks Core RPC health."
         labels:
           alertname: stacks-pox5-contract-read-failed
           service: stacks-pox

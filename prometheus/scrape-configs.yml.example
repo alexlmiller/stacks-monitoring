@@ -1,6 +1,9 @@
 # Example Prometheus scrape configuration for Stacks monitoring
 #
 # Add these to your prometheus.yml under scrape_configs:
+# Replace your-stacks-node with a private address reachable by Prometheus.
+# Supplied exporters bind 127.0.0.1 by default; use 127.0.0.1 for co-located
+# Prometheus, or explicitly bind a protected private interface.
 
 scrape_configs:
   # =========================================================================
@@ -51,6 +54,7 @@ scrape_configs:
   # =========================================================================
   # Start exporters/stacks-block-exporter before enabling this job. It makes
   # outbound requests to the configured reference API (Hiro by default).
+  # Remove this entire job when the optional exporter is not deployed.
   - job_name: 'stacks-block-stats'
     scrape_interval: 60s
     scrape_timeout: 15s
@@ -65,7 +69,8 @@ scrape_configs:
   # =========================================================================
   # Bitcoin Exporter Metrics
   # =========================================================================
-  # Requires bitcoin-exporter (github.com/jvstein/bitcoin-exporter)
+  # Requires bitcoin-prometheus-exporter
+  # https://github.com/jvstein/bitcoin-prometheus-exporter
   # Exposes: bitcoin_blocks, bitcoin_difficulty, bitcoin_conn_in/out, etc.
   - job_name: 'bitcoin-exporter'
     scrape_interval: 30s

@@ -19,8 +19,8 @@ groups:
           severity: warning
           service: stacks-pox
         annotations:
-          summary: "PoX-5 exporter cannot reach Stacks Core"
-          description: "The exporter on {{ $labels.host }} cannot obtain a stable snapshot from /v2/info, /v3/tenures/info, and /v2/pox on its configured Stacks Core node."
+          summary: "PoX-5 Core snapshot is invalid or unavailable"
+          description: "The exporter on {{ $labels.host }} cannot obtain a valid, stable snapshot from /v2/info, /v3/tenures/info, and /v2/pox. Check reachability, schema validity, and snapshot stability."
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-api-unreachable"
 
       - alert: StacksPoXWrongChain
@@ -52,8 +52,8 @@ groups:
           severity: warning
           service: stacks-pox
         annotations:
-          summary: "PoX-5 contract reads are failing"
-          description: "The exporter on {{ $labels.host }} cannot read the configured PoX-5 contract. Check activation, contract configuration, and Core RPC logs."
+          summary: "PoX-5 contract snapshot is invalid or unavailable"
+          description: "The exporter on {{ $labels.host }} cannot validate the configured principal, key, contract calls, or decoded responses."
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-contract-read-failed"
 
       - alert: StacksPoX5ContractNotActive
@@ -121,7 +121,7 @@ groups:
           service: stacks-signer
         annotations:
           summary: "PoX-5 delegation threshold and signer-set membership disagree"
-          description: "The {{ $labels.cycle }} cycle on {{ $labels.host }} has a delegation threshold result that does not match on-chain signer-set membership. This can occur transiently while state changes are being indexed; investigate if it persists."
+          description: "The {{ $labels.cycle }} cycle on {{ $labels.host }} has a delegation threshold result that does not match on-chain signer-set membership at the same Core tip. Confirm a newer canonical tip resolves it; investigate if it persists."
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-eligibility-state-mismatch"
 
       - alert: StacksPoX5CurrentCycleIneligible

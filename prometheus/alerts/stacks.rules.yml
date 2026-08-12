@@ -100,8 +100,8 @@ groups:
           service: stacks-block-stats
           issue_type: local
         annotations:
-          summary: "Stacks block reference exporter is down"
-          description: "The optional block reference exporter on {{ $labels.host }} has been unreachable for more than 5 minutes. Node-vs-reference comparison is unavailable."
+          summary: "Stacks public-height exporter is down"
+          description: "The optional public-height exporter on {{ $labels.host }} has been unreachable for more than 5 minutes. Node-vs-reference comparison is unavailable."
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#block-reference-exporter-down"
 
       - alert: StacksBlockReferenceApiUnavailable

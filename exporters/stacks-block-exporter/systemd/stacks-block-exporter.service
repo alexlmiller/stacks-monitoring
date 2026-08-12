@@ -1,0 +1,26 @@
+[Unit]
+Description=Stacks Public Block-Height Reference Exporter
+Documentation=https://github.com/alexlmiller/stacks-monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/stacks-block-exporter/stacks-block-exporter.py
+Restart=always
+RestartSec=5
+EnvironmentFile=/etc/default/stacks-block-exporter
+User=nobody
+Group=nogroup
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

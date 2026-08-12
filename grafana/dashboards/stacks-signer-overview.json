@@ -394,7 +394,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "stacks_node_stacks_tip_height{host=\"$host\"}",
+          "expr": "max by(host) (stacks_node_stacks_tip_height{host=\"$host\"})",
           "instant": true,
           "legendFormat": "Stacks",
           "refId": "A"
@@ -910,7 +910,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Stacks block height over time",
+      "description": "Compares the local Stacks node and signer heights with the optional public API reference. Node vs Hiro is signed: positive means the local node is ahead; negative means it is behind. Public API data is advisory and is hidden while the reference exporter reports an error.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -946,8 +946,26 @@
         },
         "overrides": [
           {
-            "matcher": { "id": "byName", "options": "Stacks Height" },
-            "properties": [{ "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } }]
+            "matcher": { "id": "byName", "options": "Local Node" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "dark-orange", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Signer" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "dark-red", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Hiro API" },
+            "properties": [{ "id": "color", "value": { "fixedColor": "dark-blue", "mode": "fixed" } }]
+          },
+          {
+            "matcher": { "id": "byName", "options": "Node vs Hiro" },
+            "properties": [
+              { "id": "custom.axisPlacement", "value": "right" },
+              { "id": "custom.axisCenteredZero", "value": true },
+              { "id": "custom.fillOpacity", "value": 0 },
+              { "id": "custom.lineWidth", "value": 1 },
+              { "id": "color", "value": { "fixedColor": "dark-green", "mode": "fixed" } }
+            ]
           }
         ]
       },
@@ -963,12 +981,36 @@
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
           "expr": "stacks_node_stacks_tip_height{host=\"$host\"}",
-          "legendFormat": "Stacks Height",
+          "legendFormat": "Local Node",
           "range": true,
           "refId": "A"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "max by(host) (stacks_signer_stacks_node_height{host=\"$host\"})",
+          "legendFormat": "Signer",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "max by(host) (last_over_time(stacks_api_latest_block_height{service=\"stacks-block-stats\",host=\"$host\"}[2m])) and on(host) (min by(host) (last_over_time(stacks_block_exporter_up{service=\"stacks-block-stats\",host=\"$host\"}[2m])) == 1)",
+          "legendFormat": "Hiro API",
+          "range": true,
+          "refId": "C"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "(max by(host) (last_over_time(stacks_node_stacks_tip_height{host=\"$host\"}[2m])) - on(host) max by(host) (last_over_time(stacks_api_latest_block_height{service=\"stacks-block-stats\",host=\"$host\"}[2m]))) and on(host) (min by(host) (last_over_time(stacks_block_exporter_up{service=\"stacks-block-stats\",host=\"$host\"}[2m])) == 1)",
+          "legendFormat": "Node vs Hiro",
+          "range": true,
+          "refId": "D"
         }
       ],
-      "title": "Stacks Block Height",
+      "title": "Stacks Node Height Comparison",
       "type": "timeseries"
     },
     {

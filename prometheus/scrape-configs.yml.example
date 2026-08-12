@@ -47,6 +47,22 @@ scrape_configs:
           job: 'stacks'
 
   # =========================================================================
+  # Optional Public Stacks Block-Height Reference
+  # =========================================================================
+  # Start exporters/stacks-block-exporter before enabling this job. It makes
+  # outbound requests to the configured reference API (Hiro by default).
+  - job_name: 'stacks-block-stats'
+    scrape_interval: 60s
+    scrape_timeout: 15s
+    static_configs:
+      - targets: ['your-stacks-node:9817']
+        labels:
+          # Must match the corresponding local Stacks node's host label.
+          host: 'stacks-node'
+          service: 'stacks-block-stats'
+          job: 'stacks'
+
+  # =========================================================================
   # Bitcoin Exporter Metrics
   # =========================================================================
   # Requires bitcoin-exporter (github.com/jvstein/bitcoin-exporter)

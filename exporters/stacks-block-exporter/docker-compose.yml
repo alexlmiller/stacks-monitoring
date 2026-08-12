@@ -1,0 +1,22 @@
+services:
+  stacks-block-exporter:
+    build: .
+    container_name: stacks-block-exporter
+    ports:
+      - "127.0.0.1:${STACKS_BLOCK_EXPORTER_PORT:-9817}:9817"
+    environment:
+      - STACKS_BLOCK_EXPORTER_API_URL=${STACKS_BLOCK_EXPORTER_API_URL:-https://api.hiro.so/extended/v2/blocks/latest}
+      - STACKS_BLOCK_EXPORTER_PORT=9817
+      - STACKS_BLOCK_EXPORTER_LISTEN_ADDRESS=0.0.0.0
+      - STACKS_BLOCK_EXPORTER_TIMEOUT_SECONDS=${STACKS_BLOCK_EXPORTER_TIMEOUT_SECONDS:-10}
+    restart: unless-stopped
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9817/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

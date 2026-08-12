@@ -56,6 +56,11 @@ open http://localhost:3000
 | `STACKS_SIGNER_METRICS` | `host.docker.internal:30001` | Signer metrics endpoint |
 | `BITCOIN_METRICS` | `host.docker.internal:9332` | Bitcoin exporter endpoint |
 
+The optional public height-reference exporter is intentionally a separate
+Compose project under [`../exporters/stacks-block-exporter`](../exporters/stacks-block-exporter).
+It binds host loopback by default. Start it only when you want outbound public
+API requests, then include the dedicated Alloy snippet or Prometheus scrape job.
+
 ### Accessing Host Services
 
 The default configuration uses `host.docker.internal` to access services running on the host machine (Stacks node, signer, Bitcoin).

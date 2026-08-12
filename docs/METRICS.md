@@ -166,9 +166,25 @@ The PoX-5 metrics require `SIGNER_MANAGER_PRINCIPAL` and `SIGNER_PUBLIC_KEY`. Co
 
 Per-cycle PoX-5 metrics have `cycle="current|next"` and `reward_cycle="<absolute-id>"` labels. Relative labels follow `/v2/pox`, not the potentially lagging contract cycle at a reward-cycle boundary.
 
-## Intentional Scope
+## Optional Public Block-Height Reference
 
-This package intentionally does not include local-vs-Hiro API block-height comparison metrics such as `stacks_api_latest_block_height` or `stacks_local_*`. Dashboards and alerts are based on local Stacks node, signer, Bitcoin, and PoX-5 contract state read through the local Stacks Core RPC endpoint.
+The separate `stacks-block-exporter` exposes a public reference on port `9817`.
+It is disabled unless an operator starts and scrapes it, so local node, signer,
+Bitcoin, and PoX-5 monitoring remain independent of third-party availability.
+
+| Metric | Type | Description |
+|--------|------|-------------|
+| `stacks_api_latest_block_height` | Gauge | Last strictly validated public Stacks block height |
+| `stacks_block_exporter_up` | Gauge | `1` when the current public API refresh succeeds |
+| `stacks_block_exporter_last_success_timestamp_seconds` | Gauge | Unix timestamp of the last valid public response |
+
+Failed refreshes preserve the last valid height for continuity and set
+`stacks_block_exporter_up` to `0`. Comparisons and alerts must require the
+health metric to equal `1`; the supplied queries do so.
+
+The default endpoint is Hiro's mainnet API. This is an advisory reference, not
+a canonical consensus source, and can temporarily lag during indexing, reorg
+handling, rate limiting, or service incidents.
 
 ## Alloy Self-Metrics
 
@@ -196,6 +212,13 @@ Exposed on port `12345` at `/metrics`.
 ```promql
 # Current block height
 stacks_node_stacks_tip_height{job="stacks"}
+
+# Signed local-vs-public gap (positive means the local node is ahead)
+(max by(host) (last_over_time(stacks_node_stacks_tip_height{host="stacks-node"}[2m]))
+  - on(host)
+ max by(host) (last_over_time(stacks_api_latest_block_height{host="stacks-node",service="stacks-block-stats"}[2m])))
+and on(host)
+(min by(host) (last_over_time(stacks_block_exporter_up{host="stacks-node",service="stacks-block-stats"}[2m])) == 1)
 
 # Blocks per hour
 rate(stacks_node_stacks_tip_height[1h]) * 3600

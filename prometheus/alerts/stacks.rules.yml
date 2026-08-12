@@ -86,6 +86,58 @@ groups:
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#node-down"
 
   # ===========================================================================
+  # OPTIONAL PUBLIC BLOCK-HEIGHT REFERENCE
+  # These rules have no series, and therefore do not fire, unless the optional
+  # stacks-block-exporter scrape target is configured.
+  # ===========================================================================
+  - name: stacks-block-reference
+    rules:
+      - alert: StacksBlockExporterDown
+        expr: min by(host) (last_over_time(up{service="stacks-block-stats"}[2m])) == 0
+        for: 5m
+        labels:
+          severity: warning
+          service: stacks-block-stats
+          issue_type: local
+        annotations:
+          summary: "Stacks block reference exporter is down"
+          description: "The optional block reference exporter on {{ $labels.host }} has been unreachable for more than 5 minutes. Node-vs-reference comparison is unavailable."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#block-reference-exporter-down"
+
+      - alert: StacksBlockReferenceApiUnavailable
+        expr: min by(host) (last_over_time(stacks_block_exporter_up{service="stacks-block-stats"}[2m])) == 0
+        for: 5m
+        labels:
+          severity: warning
+          service: stacks-block-stats
+          issue_type: external
+        annotations:
+          summary: "Public Stacks block-height reference is unavailable"
+          description: "The exporter on {{ $labels.host }} has not obtained a valid public latest-block response for more than 5 minutes. Cached height data is excluded from divergence alerts."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#block-reference-api-unavailable"
+
+      - alert: StacksNodeBehindReference
+        expr: |
+          (
+            max by(host) (last_over_time(stacks_api_latest_block_height{service="stacks-block-stats"}[2m]))
+            - on(host)
+            max by(host) (last_over_time(stacks_node_stacks_tip_height{service="stacks-node"}[2m]))
+          ) > 10
+          and on(host)
+          (
+            min by(host) (last_over_time(stacks_block_exporter_up{service="stacks-block-stats"}[2m])) == 1
+          )
+        for: 5m
+        labels:
+          severity: warning
+          service: stacks-node
+          issue_type: local
+        annotations:
+          summary: "Local Stacks node is behind the public reference"
+          description: "Stacks node on {{ $labels.host }} is {{ $value | printf \"%.0f\" }} blocks behind the configured public reference. The reference is advisory; verify both sources before remediation."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#node-behind-public-reference"
+
+  # ===========================================================================
   # NETWORK ALERTS - Issues with the Stacks network (wait for recovery)
   # ===========================================================================
   - name: stacks-network

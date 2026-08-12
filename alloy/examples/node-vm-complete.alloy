@@ -13,6 +13,10 @@
 //   - METRICS_TARGET_URL: Prometheus/VictoriaMetrics remote write URL
 //   - LOGS_TARGET_URL: Loki/VictoriaLogs push URL
 //   - HOST_LABEL: Host label (default: stacks-node)
+//   - STACKS_NODE_METRICS: Core metrics endpoint (default: 127.0.0.1:9153)
+//   - STACKS_SIGNER_METRICS: signer metrics endpoint (default: 127.0.0.1:30001)
+//   - BITCOIN_METRICS: Bitcoin exporter endpoint (default: 127.0.0.1:9332)
+//   - POX_EXPORTER_METRICS: PoX-5 exporter endpoint (default: 127.0.0.1:9816)
 // =============================================================================
 
 logging {
@@ -28,19 +32,19 @@ prometheus.scrape "stacks_services" {
   targets = [
     // Stacks Node metrics (port 9153)
     {
-      __address__ = "127.0.0.1:9153",
+      __address__ = coalesce(sys.env("STACKS_NODE_METRICS"), "127.0.0.1:9153"),
       job         = "stacks",
       service     = "stacks-node",
     },
     // Stacks Signer metrics (port 30001)
     {
-      __address__ = "127.0.0.1:30001",
+      __address__ = coalesce(sys.env("STACKS_SIGNER_METRICS"), "127.0.0.1:30001"),
       job         = "stacks",
       service     = "stacks-signer",
     },
     // Bitcoin exporter metrics (port 9332)
     {
-      __address__ = "127.0.0.1:9332",
+      __address__ = coalesce(sys.env("BITCOIN_METRICS"), "127.0.0.1:9332"),
       job         = "stacks",
       service     = "bitcoin-node",
     },
@@ -50,33 +54,65 @@ prometheus.scrape "stacks_services" {
   scrape_interval = "10s"
 }
 
+// The 30s timeout is a collector cutoff, not an exporter runtime guarantee.
+prometheus.scrape "stacks_pox" {
+  targets = [
+    {
+      __address__ = coalesce(sys.env("POX_EXPORTER_METRICS"), "127.0.0.1:9816"),
+      job         = "stacks",
+      service     = "stacks-pox",
+    },
+  ]
+
+  forward_to      = [prometheus.relabel.add_labels.receiver]
+  scrape_interval = "60s"
+  scrape_timeout  = "30s"
+}
+
 // Also scrape node_exporter for system metrics (optional)
 prometheus.exporter.unix "system" {
   include_exporter_metrics = true
   disable_collectors       = ["mdadm"]
+  procfs_path              = coalesce(sys.env("HOST_PROC_PATH"), "/proc")
+  rootfs_path              = coalesce(sys.env("HOST_ROOT_PATH"), "/")
+  sysfs_path               = coalesce(sys.env("HOST_SYS_PATH"), "/sys")
 }
 
 prometheus.scrape "system_metrics" {
   targets    = prometheus.exporter.unix.system.targets
+  forward_to = [prometheus.relabel.system_labels.receiver]
+}
+
+prometheus.relabel "system_labels" {
   forward_to = [prometheus.relabel.add_labels.receiver]
+
+  rule {
+    target_label = "job"
+    replacement  = "stacks"
+  }
+
+  rule {
+    target_label = "service"
+    replacement  = "system"
+  }
 }
 
 // Add standard labels
 prometheus.relabel "add_labels" {
-  forward_to = [prometheus.remote_write.backend.receiver]
+  forward_to = [prometheus.remote_write.default.receiver]
 
   // Add host label to all metrics
   rule {
     target_label = "host"
-    replacement  = coalesce(env("HOST_LABEL"), "stacks-node")
+    replacement  = coalesce(sys.env("HOST_LABEL"), "stacks-node")
   }
 }
 
 // Forward metrics to backend
 // Configure METRICS_TARGET_URL environment variable or edit the URL below
-prometheus.remote_write "backend" {
+prometheus.remote_write "default" {
   endpoint {
-    url = coalesce(env("METRICS_TARGET_URL"), "http://localhost:9090/api/v1/write")
+    url = coalesce(sys.env("METRICS_TARGET_URL"), "http://localhost:9090/api/v1/write")
 
     queue_config {
       capacity             = 10000
@@ -92,24 +128,24 @@ prometheus.remote_write "backend" {
 
 // Loki write target
 // Configure LOGS_TARGET_URL environment variable or edit the URL below
-loki.write "backend" {
+loki.write "default" {
   endpoint {
     // For Loki:
     // url = "http://loki:3100/loki/api/v1/push"
     //
     // For VictoriaLogs (with stream fields):
     // url = "http://victorialogs:9428/insert/loki/api/v1/push?_stream_fields=job,host,service,level"
-    url = coalesce(env("LOGS_TARGET_URL"), "http://localhost:3100/loki/api/v1/push")
+    url = coalesce(sys.env("LOGS_TARGET_URL"), "http://localhost:3100/loki/api/v1/push")
   }
 }
 
 // Add host label to all logs
 loki.relabel "add_host" {
-  forward_to = [loki.write.backend.receiver]
+  forward_to = [loki.write.default.receiver]
 
   rule {
     target_label = "host"
-    replacement  = coalesce(env("HOST_LABEL"), "stacks-node")
+    replacement  = coalesce(sys.env("HOST_LABEL"), "stacks-node")
   }
 }
 
@@ -151,6 +187,7 @@ loki.process "passthrough" {
 // Stacks Node
 loki.source.journal "stacks_node" {
   forward_to = [loki.process.extract_level.receiver]
+  path       = coalesce(sys.env("JOURNAL_PATH"), "")
 
   labels = {
     job     = "stacks",
@@ -164,6 +201,7 @@ loki.source.journal "stacks_node" {
 // Stacks Signer
 loki.source.journal "stacks_signer" {
   forward_to = [loki.process.extract_level.receiver]
+  path       = coalesce(sys.env("JOURNAL_PATH"), "")
 
   labels = {
     job     = "stacks",
@@ -177,6 +215,7 @@ loki.source.journal "stacks_signer" {
 // Bitcoin Node
 loki.source.journal "bitcoin_node" {
   forward_to = [loki.process.passthrough.receiver]
+  path       = coalesce(sys.env("JOURNAL_PATH"), "")
 
   labels = {
     job     = "stacks",

@@ -10,6 +10,10 @@ Use [`grafana/alerts/log-alerts-victorialogs.yaml.example`](../grafana/alerts/lo
 2. Replace `VICTORIALOGS_DATASOURCE_UID` with your datasource UID.
 3. Restart Grafana or reload provisioning.
 
+The example queries aggregate all matching streams. For multi-node deployments,
+copy the rules per host and add an exact `host="..."` matcher. Otherwise silence
+alerts detect fleet-wide silence and content counts combine nodes.
+
 The example includes:
 
 | Alert | Window | Purpose |
@@ -21,16 +25,10 @@ The example includes:
 | `stacks-signer-protocol-version-consensus-failure` | 3m + 1m for | Detects repeated signer rejections when the network cannot agree on a signer protocol version |
 | `stacks-node-pox5-prepare-ancestor-failure` | 3m + 1m for | Detects repeated reward-set failures at a PoX-5 cycle boundary |
 
-## Query Contract
+## Query contract
 
-The examples assume Alloy sends logs with these labels:
-
-| Label | Values |
-|-------|--------|
-| `job` | `stacks` by default; adjust queries if you use a different job label |
-| `host` | Stable node identifier |
-| `service` | `stacks-node`, `stacks-signer`, `bitcoin-node` |
-| `level` | `INFO`, `WARN`, `ERROR`, `DEBUG`, `TRACE` when available |
+Use the labels in [`LABELS.md`](LABELS.md). Log queries additionally expect an
+uppercase `level` when the source provides one.
 
 For VictoriaLogs, configure stream fields for efficient filtering:
 

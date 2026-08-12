@@ -1,0 +1,10 @@
+services:
+  stacks-block-exporter:
+    networks:
+      - default
+      - stacks-exporters
+
+networks:
+  stacks-exporters:
+    external: true
+    name: stacks-monitoring-exporters

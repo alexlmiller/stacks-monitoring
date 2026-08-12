@@ -531,9 +531,14 @@ def _append_metric_headers(lines):
         "stacks_pox_cycle_length": "PoX reward cycle length in burn blocks",
         "stacks_pox_prepare_length": "PoX prepare phase length in burn blocks",
         "stacks_pox_reward_length": "PoX reward phase length in burn blocks",
-        "stacks_pox5_configured": "1 if signer-manager monitoring is configured",
+        "stacks_pox5_configured": (
+            "1 if signer-manager principal and signer public key are nonempty"
+        ),
         "stacks_pox5_active_contract": "1 if /v2/pox identifies the configured PoX-5 contract as active",
-        "stacks_pox5_contract_up": "1 if all required PoX-5 contract reads succeeded",
+        "stacks_pox5_contract_up": (
+            "1 if signer inputs are configured, PoX-5 is active, "
+            "and all required reads decode successfully"
+        ),
         "stacks_pox5_manager_registered": "1 if the signer-manager is registered",
         "stacks_pox5_signer_key_matches": "1 if the registered signer key matches configuration",
         "stacks_pox5_signer_grant_valid": "1 if the configured signer key grant is valid",

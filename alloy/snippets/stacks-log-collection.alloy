@@ -79,7 +79,7 @@ loki.process "signer_sampling" {
 loki.source.file "stacks_signer_file" {
   targets = [
     {
-      __path__ = coalesce(env("SIGNER_LOG_PATH"), "/var/log/stacks-signer/signer.log"),
+      __path__ = coalesce(sys.env("SIGNER_LOG_PATH"), "/var/log/stacks-signer/signer.log"),
       job      = "stacks",
       service  = "stacks-signer",
     },
@@ -98,7 +98,7 @@ loki.process "add_stacks_labels" {
   // Add host label
   stage.static_labels {
     values = {
-      host = coalesce(env("HOST_LABEL"), "stacks-node"),
+      host = coalesce(sys.env("HOST_LABEL"), "stacks-node"),
     }
   }
 }

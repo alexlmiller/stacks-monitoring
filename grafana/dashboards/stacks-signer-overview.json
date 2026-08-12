@@ -11,7 +11,7 @@
     {
       "name": "DS_LOKI",
       "label": "Loki",
-      "description": "Loki or VictoriaLogs datasource for logs",
+      "description": "Loki datasource for LogQL panels",
       "type": "datasource",
       "pluginId": "loki",
       "pluginName": "Loki"
@@ -564,8 +564,8 @@
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "red", "value": 0 },
-              { "color": "yellow", "value": 144 },
+              { "color": "red", "value": null },
+              { "color": "yellow", "value": 145 },
               { "color": "green", "value": 720 }
             ]
           },
@@ -590,13 +590,13 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "last_over_time(stacks_pox_blocks_until_prepare_phase{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "expr": "last_over_time(stacks_pox_blocks_until_prepare_phase{service=\"stacks-pox\", host=\"$host\"}[2m]) and on(host) (last_over_time(stacks_pox_up{service=\"stacks-pox\", host=\"$host\"}[2m]) == 1) and on(host) (last_over_time(up{job=\"stacks\", service=\"stacks-pox\", host=\"$host\"}[2m]) == 1)",
           "instant": true,
           "legendFormat": "Blocks",
           "refId": "A"
         }
       ],
-      "title": "To Next Cycle",
+      "title": "To Prepare Phase",
       "type": "stat"
     },
     {
@@ -641,7 +641,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "last_over_time(stacks_pox5_manager_registered{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "expr": "last_over_time(stacks_pox5_manager_registered{service=\"stacks-pox\", host=\"$host\"}[2m]) and on(host) (last_over_time(stacks_pox5_contract_up{service=\"stacks-pox\", host=\"$host\"}[2m]) == 1) and on(host) (last_over_time(up{job=\"stacks\", service=\"stacks-pox\", host=\"$host\"}[2m]) == 1)",
           "instant": true,
           "legendFormat": "Manager",
           "refId": "A"
@@ -692,7 +692,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "last_over_time(stacks_pox5_signer_key_matches{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "expr": "last_over_time(stacks_pox5_signer_key_matches{service=\"stacks-pox\", host=\"$host\"}[2m]) and on(host) (last_over_time(stacks_pox5_contract_up{service=\"stacks-pox\", host=\"$host\"}[2m]) == 1) and on(host) (last_over_time(up{job=\"stacks\", service=\"stacks-pox\", host=\"$host\"}[2m]) == 1)",
           "instant": true,
           "legendFormat": "Key",
           "refId": "A"
@@ -743,7 +743,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "last_over_time(stacks_pox5_signer_grant_valid{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "expr": "last_over_time(stacks_pox5_signer_grant_valid{service=\"stacks-pox\", host=\"$host\"}[2m]) and on(host) (last_over_time(stacks_pox5_contract_up{service=\"stacks-pox\", host=\"$host\"}[2m]) == 1) and on(host) (last_over_time(up{job=\"stacks\", service=\"stacks-pox\", host=\"$host\"}[2m]) == 1)",
           "instant": true,
           "legendFormat": "Grant",
           "refId": "A"
@@ -794,7 +794,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "last_over_time(stacks_pox5_cycle_eligible{service=\"stacks-pox\", host=\"$host\", cycle=\"current\"}[5m])",
+          "expr": "min by (host, cycle) (last_over_time(stacks_pox5_cycle_eligible{service=\"stacks-pox\", host=\"$host\", cycle=\"current\"}[2m])) and on(host) (last_over_time(stacks_pox5_contract_up{service=\"stacks-pox\", host=\"$host\"}[2m]) == 1) and on(host) (last_over_time(up{job=\"stacks\", service=\"stacks-pox\", host=\"$host\"}[2m]) == 1)",
           "instant": true,
           "legendFormat": "Current",
           "refId": "A"
@@ -845,7 +845,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "last_over_time(stacks_pox5_cycle_eligible{service=\"stacks-pox\", host=\"$host\", cycle=\"next\"}[5m])",
+          "expr": "min by (host, cycle) (last_over_time(stacks_pox5_cycle_eligible{service=\"stacks-pox\", host=\"$host\", cycle=\"next\"}[2m])) and on(host) (last_over_time(stacks_pox5_contract_up{service=\"stacks-pox\", host=\"$host\"}[2m]) == 1) and on(host) (last_over_time(up{job=\"stacks\", service=\"stacks-pox\", host=\"$host\"}[2m]) == 1)",
           "instant": true,
           "legendFormat": "Next",
           "refId": "A"
@@ -896,7 +896,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
-          "expr": "last_over_time(stacks_pox5_contract_cycle_aligned{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "expr": "last_over_time(stacks_pox5_contract_cycle_aligned{service=\"stacks-pox\", host=\"$host\"}[2m]) and on(host) (last_over_time(stacks_pox5_contract_up{service=\"stacks-pox\", host=\"$host\"}[2m]) == 1) and on(host) (last_over_time(up{job=\"stacks\", service=\"stacks-pox\", host=\"$host\"}[2m]) == 1)",
           "instant": true,
           "legendFormat": "Cycle",
           "refId": "A"
@@ -910,7 +910,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Compares the local Stacks node and signer heights with the optional public API reference. Node vs Hiro is signed: positive means the local node is ahead; negative means it is behind. Public API data is advisory and is hidden while the reference exporter reports an error.",
+      "description": "Compares local node and signer heights with the optional public reference. Node vs Reference is signed: positive means local is ahead; negative means local is behind. Reference data is advisory and hidden while its exporter reports an error.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -954,11 +954,11 @@
             "properties": [{ "id": "color", "value": { "fixedColor": "dark-red", "mode": "fixed" } }]
           },
           {
-            "matcher": { "id": "byName", "options": "Hiro API" },
+            "matcher": { "id": "byName", "options": "Public Reference" },
             "properties": [{ "id": "color", "value": { "fixedColor": "dark-blue", "mode": "fixed" } }]
           },
           {
-            "matcher": { "id": "byName", "options": "Node vs Hiro" },
+            "matcher": { "id": "byName", "options": "Node vs Reference" },
             "properties": [
               { "id": "custom.axisPlacement", "value": "right" },
               { "id": "custom.axisCenteredZero", "value": true },
@@ -997,7 +997,7 @@
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
           "expr": "max by(host) (last_over_time(stacks_api_latest_block_height{service=\"stacks-block-stats\",host=\"$host\"}[2m])) and on(host) (min by(host) (last_over_time(stacks_block_exporter_up{service=\"stacks-block-stats\",host=\"$host\"}[2m])) == 1)",
-          "legendFormat": "Hiro API",
+          "legendFormat": "Public Reference",
           "range": true,
           "refId": "C"
         },
@@ -1005,7 +1005,7 @@
           "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
           "editorMode": "code",
           "expr": "(max by(host) (last_over_time(stacks_node_stacks_tip_height{host=\"$host\"}[2m])) - on(host) max by(host) (last_over_time(stacks_api_latest_block_height{service=\"stacks-block-stats\",host=\"$host\"}[2m]))) and on(host) (min by(host) (last_over_time(stacks_block_exporter_up{service=\"stacks-block-stats\",host=\"$host\"}[2m])) == 1)",
-          "legendFormat": "Node vs Hiro",
+          "legendFormat": "Node vs Reference",
           "range": true,
           "refId": "D"
         }
@@ -1092,7 +1092,7 @@
       "gridPos": { "h": 8, "w": 8, "x": 0, "y": 14 },
       "id": 601,
       "options": {
-        "alertInstanceLabelFilter": "{job=\"stacks\"}",
+        "alertInstanceLabelFilter": "{service=~\"stacks-.*|bitcoin-node\"}",
         "alertName": "",
         "dashboardAlerts": false,
         "groupBy": [],
@@ -1502,6 +1502,10 @@
     "list": [
       {
         "current": {},
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_PROMETHEUS}"
+        },
         "hide": 0,
         "includeAll": false,
         "label": "Host",

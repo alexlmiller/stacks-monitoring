@@ -1,141 +1,148 @@
-# Docker Deployment
+# Docker deployment
 
-This directory contains Docker Compose configurations for deploying the Stacks monitoring stack.
-
-## Configurations
+## Files
 
 | File | Purpose |
-|------|---------|
-| `docker-compose.node.yml` | Alloy agent for your Stacks node server |
-| `docker-compose.yml` | Full monitoring stack (Alloy hub + storage) |
-| `.env.example` | Environment variable template |
+|---|---|
+| `docker-compose.node.yml` | Alloy node agent |
+| `docker-compose.exporter-network.yml` | Shared private exporter network |
+| `docker-compose.public-height.yml` | Optional public-height scrape |
+| `docker-compose.yml` | Alloy log hub, VictoriaMetrics, VictoriaLogs, and Grafana |
+| `.env.example` | Shared variables |
 
-## Quick Start
+The exporters are separate Compose projects under `exporters/`.
 
-### Node Agent Only
+## Node agent
 
-Deploy on your Stacks node server to collect and forward metrics/logs:
+Run from this directory:
 
 ```bash
-# Copy and configure environment
 cp .env.example .env
-vim .env  # Set your monitoring endpoints
-
-# Start Alloy agent
-docker-compose -f docker-compose.node.yml up -d
-
-# View logs
-docker-compose -f docker-compose.node.yml logs -f
+chmod 600 .env
+# Set HOST_LABEL, METRICS_TARGET_URL, and LOGS_TARGET_URL.
+# Set JOURNAL_PATH=/run/log/journal if the host has no /var/log/journal.
+docker compose -f docker-compose.node.yml config
+docker compose -f docker-compose.node.yml up -d
+docker compose -f docker-compose.node.yml logs --tail 100 alloy
+curl -fsS http://127.0.0.1:12345/-/ready
+curl -fsS http://127.0.0.1:12345/-/healthy
 ```
 
-### Full Stack (Hub + Storage)
+The Linux container mounts host `/proc`, `/sys`, root filesystem, and the
+configured journal path for host telemetry. It reaches host services through
+`host.docker.internal`; the Compose file supplies Linux's `host-gateway`
+mapping. A container cannot reach any host service bound only to loopback. Bind
+Core, signer, or Bitcoin metrics to a protected reachable interface when
+needed. For Docker exporters, use the shared-network commands below or run
+Alloy on the host.
 
-Deploy a complete monitoring stack on a separate server:
+### Docker exporter network
+
+Configure the PoX exporter `.env` as described in its
+[`README`](../exporters/pox-exporter/README.md). Create the network once, then
+start both projects with their supplied override:
 
 ```bash
-# Copy and configure
+docker network inspect stacks-monitoring-exporters >/dev/null 2>&1 \
+  || docker network create stacks-monitoring-exporters
+
+(
+  cd ../exporters/pox-exporter
+  docker compose \
+    -f docker-compose.yml \
+    -f docker-compose.collector-network.yml \
+    up -d
+)
+
+POX_EXPORTER_METRICS=pox-exporter:9816 \
+  docker compose \
+    -f docker-compose.node.yml \
+    -f docker-compose.exporter-network.yml \
+    up -d
+```
+
+To add the optional public-height reference, configure its `.env`, start it on
+the same network, and load its Alloy snippet through the supplied override:
+
+```bash
+(
+  cd ../exporters/stacks-block-exporter
+  cp .env.example .env
+  chmod 600 .env
+  docker compose \
+    -f docker-compose.yml \
+    -f docker-compose.collector-network.yml \
+    up -d
+)
+
+POX_EXPORTER_METRICS=pox-exporter:9816 \
+STACKS_BLOCK_EXPORTER_METRICS=stacks-block-exporter:9817 \
+docker compose \
+  -f docker-compose.node.yml \
+  -f docker-compose.exporter-network.yml \
+  -f docker-compose.public-height.yml \
+  up -d
+```
+
+Alloy accepts a configuration directory, so the override loads the complete
+node configuration and the optional snippet without duplicating either file.
+
+## Monitoring stack
+
+```bash
 cp .env.example .env
-
-# Start everything
-docker-compose up -d
-
-# Access Grafana
-open http://localhost:3000
+chmod 600 .env
+# Set a non-default GF_SECURITY_ADMIN_PASSWORD.
+docker compose config
+docker compose up -d
 ```
 
-## Configuration
+Open Grafana at `http://127.0.0.1:3000`. This is a reference stack: images use
+moving tags and the stack does not provision
+datasources or metric alert rules automatically; follow
+[`../grafana/README.md`](../grafana/README.md).
 
-### Environment Variables
+This stack stores logs in VictoriaLogs. The supplied dashboard's log panels use
+Loki/LogQL and must be adapted to VictoriaLogs/LogsQL or omitted; the supplied
+VictoriaLogs alert example works with the installed datasource plugin.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `HOST_LABEL` | `stacks-node` | Host label for metrics/logs |
-| `METRICS_TARGET_URL` | - | Prometheus/VictoriaMetrics remote write URL |
-| `LOGS_TARGET_URL` | - | Loki/VictoriaLogs push URL |
-| `STACKS_NODE_METRICS` | `host.docker.internal:9153` | Stacks node metrics endpoint |
-| `STACKS_SIGNER_METRICS` | `host.docker.internal:30001` | Signer metrics endpoint |
-| `BITCOIN_METRICS` | `host.docker.internal:9332` | Bitcoin exporter endpoint |
+The Alloy hub listens for logs on port `3500`. Its metrics receiver block is
+commented out, so node agents must remote-write metrics directly to
+VictoriaMetrics at `http://<monitoring-host>:8428/api/v1/write` unless that
+receiver is explicitly enabled.
 
-The optional public height-reference exporter is intentionally a separate
-Compose project under [`../exporters/stacks-block-exporter`](../exporters/stacks-block-exporter).
-It binds host loopback by default. Start it only when you want outbound public
-API requests, then include the dedicated Alloy snippet or Prometheus scrape job.
+## Variables
 
-### Accessing Host Services
+| Variable | Required | Purpose |
+|---|---|---|
+| `HOST_LABEL` | Node agent | Stable node label |
+| `METRICS_TARGET_URL` | Node agent | Prometheus/VictoriaMetrics remote-write URL |
+| `LOGS_TARGET_URL` | Node agent | Loki/VictoriaLogs push URL |
+| `STACKS_NODE_METRICS` | No | Core metrics endpoint |
+| `STACKS_SIGNER_METRICS` | No | Signer metrics endpoint |
+| `BITCOIN_METRICS` | No | Bitcoin exporter endpoint |
+| `POX_EXPORTER_METRICS` | No | PoX-5 exporter endpoint |
+| `STACKS_BLOCK_EXPORTER_METRICS` | Public height | Public-height exporter endpoint |
+| `GF_SECURITY_ADMIN_PASSWORD` | Monitoring stack | Grafana administrator password |
+| `PROMETHEUS_RETENTION` | No | VictoriaMetrics retention period |
+| `VICTORIALOGS_RETENTION` | No | VictoriaLogs retention period |
 
-The default configuration uses `host.docker.internal` to access services running on the host machine (Stacks node, signer, Bitcoin).
-
-**On Linux**, you may need to add the following to your Docker Compose:
-
-```yaml
-services:
-  alloy:
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-```
-
-Or update the metrics endpoints to use the host's IP address directly.
-
-## Volumes
-
-### Node Agent
-
-| Volume | Purpose |
-|--------|---------|
-| `/etc/alloy` | Alloy configuration |
-| `/var/lib/alloy` | Alloy data directory |
-| `/var/log` | Host logs (for file-based log collection) |
-| `/run/systemd/journal` | Journald socket (for journal log collection) |
-
-### Full Stack
-
-| Volume | Purpose |
-|--------|---------|
-| `prometheus_data` | Prometheus TSDB data |
-| `victorialogs_data` | VictoriaLogs storage |
-| `grafana_data` | Grafana SQLite database and plugins |
-
-## Network
-
-All services communicate on the `stacks-monitoring` bridge network.
-
-## Resource Limits
-
-Default resource limits in docker-compose files:
-
-| Service | Memory | CPU |
-|---------|--------|-----|
-| Alloy | 512MB | 0.5 |
-| Prometheus | 2GB | 1.0 |
-| VictoriaLogs | 1GB | 0.5 |
-| Grafana | 512MB | 0.5 |
-
-Adjust based on your log/metric volume.
-
-## Troubleshooting
-
-### Alloy can't reach host services
+## Verify
 
 ```bash
-# Check connectivity from container
-docker-compose -f docker-compose.node.yml exec alloy \
-  wget -qO- http://host.docker.internal:9153/metrics
-
-# On Linux, add extra_hosts or use host network
-docker-compose -f docker-compose.node.yml up -d --network host
+docker compose -f docker-compose.node.yml ps
+curl -fsS http://127.0.0.1:12345/-/ready
+curl -fsS http://127.0.0.1:12345/-/healthy
+curl -fsS http://127.0.0.1:9428/health
 ```
 
-### Logs not appearing
+The official Alloy image does not include an HTTP client, so verification runs
+from the host rather than a Compose healthcheck.
 
-```bash
-# Check Alloy logs
-docker-compose -f docker-compose.node.yml logs alloy
+Inspect the Alloy component graph at `http://127.0.0.1:12345` only from a
+trusted host. The node-agent example binds this port to host loopback.
 
-# Verify journal access
-docker-compose -f docker-compose.node.yml exec alloy \
-  ls -la /run/systemd/journal/
-```
-
-### High memory usage
-
-Adjust log retention and sampling rates in the Alloy configuration, or increase the container memory limits.
+The full-stack example publishes Grafana and backend ingestion/query ports on
+all host interfaces. Restrict them with firewall rules, private networking, or
+loopback bindings; add authentication and TLS before exposing them across an
+untrusted network.

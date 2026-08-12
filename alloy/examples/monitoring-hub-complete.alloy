@@ -34,7 +34,7 @@ loki.write "storage" {
     //
     // For VictoriaLogs:
     // url = "http://victorialogs:9428/insert/loki/api/v1/push?_stream_fields=job,host,service,level"
-    url = coalesce(env("LOGS_TARGET_URL"), "http://localhost:9428/insert/loki/api/v1/push?_stream_fields=job,host,service,level")
+    url = coalesce(sys.env("LOGS_TARGET_URL"), "http://localhost:9428/insert/loki/api/v1/push?_stream_fields=job,host,service,level")
   }
 }
 
@@ -196,6 +196,6 @@ loki.source.api "remote_agents" {
 //
 // prometheus.remote_write "storage" {
 //   endpoint {
-//     url = coalesce(env("METRICS_TARGET_URL"), "http://localhost:8428/api/v1/write")
+//     url = coalesce(sys.env("METRICS_TARGET_URL"), "http://localhost:8428/api/v1/write")
 //   }
 // }

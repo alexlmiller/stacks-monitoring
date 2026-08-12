@@ -20,14 +20,23 @@ jobs:
       - name: Install validation tools
         run: python -m pip install --disable-pip-version-check pyyaml ruff==0.15.22
 
-      - name: Test PoX-5 exporter
+      - name: Test exporters
         run: python -m unittest discover -s tests -v
 
       - name: Check Python
         run: |
-          ruff check exporters/pox-exporter/pox-exporter.py tests/test_pox_exporter.py
-          ruff format --check exporters/pox-exporter/pox-exporter.py tests/test_pox_exporter.py
+          ruff check \
+            exporters/pox-exporter/pox-exporter.py \
+            exporters/stacks-block-exporter/stacks-block-exporter.py \
+            tests/test_pox_exporter.py \
+            tests/test_stacks_block_exporter.py
+          ruff format --check \
+            exporters/pox-exporter/pox-exporter.py \
+            exporters/stacks-block-exporter/stacks-block-exporter.py \
+            tests/test_pox_exporter.py \
+            tests/test_stacks_block_exporter.py
           python -m py_compile exporters/pox-exporter/pox-exporter.py
+          python -m py_compile exporters/stacks-block-exporter/stacks-block-exporter.py
 
       - name: Validate YAML and dashboard JSON
         run: |
@@ -46,4 +55,8 @@ jobs:
           docker compose \
             -f exporters/pox-exporter/docker-compose.yml \
             --env-file exporters/pox-exporter/.env.example \
+            config >/dev/null
+          docker compose \
+            -f exporters/stacks-block-exporter/docker-compose.yml \
+            --env-file exporters/stacks-block-exporter/.env.example \
             config >/dev/null

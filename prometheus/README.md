@@ -33,6 +33,9 @@ systemctl reload prometheus
 | **StacksSignerStateConflicts** | Warning | State machine conflicts detected |
 | **StacksSignerSlowResponse** | Warning | 95th percentile latency > 60s |
 | **StacksNodeLowPeers** | Warning | Peer count < 10 |
+| **StacksBlockExporterDown** | Warning | Optional reference exporter unreachable for 5m |
+| **StacksBlockReferenceApiUnavailable** | Warning | Public latest-block response invalid for 5m |
+| **StacksNodeBehindReference** | Warning | Local node >10 blocks behind a healthy reference for 5m |
 | **StacksPoXWrongChain** | Critical | Exporter is not connected to mainnet |
 | **StacksPoX5ContractNotActive** | Critical | Configured PoX-5 contract is not active |
 | **StacksPoX5ContractReadFailed** | Warning | Required PoX-5 contract reads fail |
@@ -79,6 +82,17 @@ scrape_configs:
           host: 'stacks-node'
           service: 'stacks-pox'
 
+  # Optional public block-height reference
+  - job_name: 'stacks-block-stats'
+    scrape_interval: 60s
+    scrape_timeout: 15s
+    static_configs:
+      - targets: ['your-node:9817']
+        labels:
+          # Must match the corresponding node and signer host label.
+          host: 'stacks-node'
+          service: 'stacks-block-stats'
+
   # Bitcoin exporter metrics
   - job_name: 'bitcoin-node'
     static_configs:
@@ -93,6 +107,11 @@ scrape_configs:
 If you're using Grafana Alloy for metric collection (recommended), you don't need these scrape configs in Prometheus. Alloy will scrape and forward metrics directly.
 
 See the [`../alloy`](../alloy) directory for Alloy configurations.
+
+The public reference job is opt-in. Start
+[`../exporters/stacks-block-exporter`](../exporters/stacks-block-exporter)
+before adding it. Its rules produce no alert when the target was never
+configured; Grafana equivalents use `noDataState: OK`.
 
 ## VictoriaMetrics
 

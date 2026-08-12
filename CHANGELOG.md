@@ -17,6 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dashboard status panels for PoX-5 manager registration, signer-key matching, grant validity, cycle alignment, and current/next-cycle eligibility.
 - VictoriaLogs alerts for repeated signer protocol-version consensus failures and PoX-5 prepare-ancestor failures at reward-cycle boundaries.
 - CI validation for exporter tests, Python formatting, YAML/JSON, Prometheus rules, and Docker Compose configuration.
+- Optional standard-library public block-height reference exporter with strict response validation and last-good continuity.
+- Local, signer, and Hiro API height comparison with a signed node-reference gap in the Grafana dashboard.
+- Health-gated Prometheus and Grafana alerts for exporter availability, public API availability, and sustained local-node lag.
+- Opt-in Alloy and Prometheus scrape examples using the shared Stacks host-label schema.
 
 ### Changed
 

@@ -185,6 +185,129 @@ groups:
           issue_type: local
 
   # ==========================================================================
+  # OPTIONAL PUBLIC BLOCK-HEIGHT REFERENCE
+  # No-data is healthy because this exporter is explicitly opt-in.
+  # ==========================================================================
+  - orgId: 1
+    name: stacks-block-reference
+    folder: Stacks Alerts
+    interval: 1m
+    rules:
+      - uid: stacks-block-exporter-down
+        title: "Stacks Block Reference Exporter Down"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'min by(host) (last_over_time(up{service="stacks-block-stats"}[2m]))'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B < 1"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "Stacks block reference exporter is down"
+          description: "The optional block reference exporter is unreachable. Node-vs-reference comparison is unavailable."
+        labels:
+          alertname: stacks-block-exporter-down
+          service: stacks-block-stats
+          severity: warning
+          issue_type: local
+
+      - uid: stacks-block-reference-api-unavailable
+        title: "Public Stacks Block Reference Unavailable"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'min by(host) (last_over_time(stacks_block_exporter_up{service="stacks-block-stats"}[2m]))'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B < 1"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "Public Stacks block-height reference is unavailable"
+          description: "The exporter has not obtained a valid latest-block response for 5 minutes. Cached data is excluded from divergence checks."
+        labels:
+          alertname: stacks-block-reference-api-unavailable
+          service: stacks-block-stats
+          severity: warning
+          issue_type: external
+
+      - uid: stacks-node-behind-reference
+        title: "Stacks Node Behind Public Reference"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: '(max by(host) (last_over_time(stacks_api_latest_block_height{service="stacks-block-stats"}[2m])) - on(host) max by(host) (last_over_time(stacks_node_stacks_tip_height{service="stacks-node"}[2m]))) and on(host) (min by(host) (last_over_time(stacks_block_exporter_up{service="stacks-block-stats"}[2m])) == 1)'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B > 10"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "Local Stacks node is behind the public reference"
+          description: "The local node is more than 10 blocks behind the configured public reference. The reference is advisory; verify both sources before remediation."
+        labels:
+          alertname: stacks-node-behind-reference
+          service: stacks-node
+          severity: warning
+          issue_type: local
+
+  # ==========================================================================
   # NETWORK ISSUES - Problems with the Stacks network
   # ==========================================================================
   - orgId: 1

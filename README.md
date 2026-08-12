@@ -8,6 +8,7 @@ Production-ready monitoring stack for **Stacks Node**, **Stacks Signer**, and **
 
 - **Grafana Dashboard** - Comprehensive view of node health, signer activity, and log analysis
 - **PoX-5 Exporter** - Mainnet cycle, signer-manager, signer-key, and signer-set eligibility metrics
+- **Optional Public Height Reference** - Compare local node and signer height with the Hiro API without coupling local monitoring to it
 - **Prometheus Alert Rules** - Pre-configured node, signer, Bitcoin, and PoX alerts
 - **Grafana Alloy Pipelines** - Log collection, parsing, and field extraction for Stacks logs
 - **Multiple Deployment Options** - Docker or systemd
@@ -78,6 +79,18 @@ docker compose up -d
 
 Scrape port `9816` with `service="stacks-pox"`. See the [PoX-5 exporter guide](exporters/pox-exporter/README.md) for systemd and manual deployment.
 
+### 5. Enable Public Height Comparison (Optional)
+
+```bash
+cd exporters/stacks-block-exporter
+cp .env.example .env
+docker compose up -d
+```
+
+Scrape port `9817` with `service="stacks-block-stats"` and the same `host`
+label as the local node. This opt-in exporter makes outbound requests to the
+configured public API; see its [privacy and deployment guide](exporters/stacks-block-exporter/README.md).
+
 ## Architecture
 
 ```
@@ -125,6 +138,7 @@ Scrape port `9816` with `service="stacks-pox"`. See the [PoX-5 exporter guide](e
 |-------|-------------|
 | System Gauges | CPU, Memory, Disk, Load |
 | STX/BTC Height | Local Stacks and Bitcoin chain heights |
+| Stacks Node Height Comparison | Local node, signer, optional Hiro API reference, and signed node-reference gap |
 | Peer Count | Total inbound and outbound Stacks peer connections |
 | Reward Cycle / To Next Cycle | Current signer reward cycle and optional PoX countdown |
 | PoX-5 Signer-Manager | Registration, key, grant, delegation, and current/next-cycle eligibility |
@@ -144,6 +158,9 @@ Scrape port `9816` with `service="stacks-pox"`. See the [PoX-5 exporter guide](e
 | StacksSignerStateConflicts | Warning | State machine conflicts detected |
 | StacksSignerSlowResponse | Warning | 95th percentile response time > 60s |
 | StacksNodeLowPeers | Warning | Fewer than 10 peer connections |
+| StacksBlockExporterDown | Warning | Optional block reference exporter unreachable for 5 minutes |
+| StacksBlockReferenceApiUnavailable | Warning | Public reference invalid or unavailable for 5 minutes |
+| StacksNodeBehindReference | Warning | Local node remains more than 10 blocks behind the healthy reference |
 | StacksPoXExporterDown | Warning | PoX exporter unreachable for 5 minutes |
 | StacksPoXApiUnreachable | Warning | Cannot reach Stacks node /v2/pox API |
 | StacksPoXWrongChain | Critical | Exporter is not connected to mainnet |
@@ -158,9 +175,9 @@ Scrape port `9816` with `service="stacks-pox"`. See the [PoX-5 exporter guide](e
 
 Log-silence and exact PoX-5 boundary-message alerts require Loki/VictoriaLogs alerting or a log-derived metric; they are documented separately instead of included in Prometheus rule files.
 
-### Intentional Scope
+### Optional Public Reference
 
-This package does not compare your local Stacks node height against the Hiro public API. Dashboards and alerts are designed around telemetry from your own node, signer, Bitcoin node, and local PoX-5 contract reads through Stacks Core RPC.
+Local node, signer, Bitcoin, and PoX-5 monitoring remain independent of third-party services. Operators may run the separate block exporter to add a Hiro API height comparison. The reference is advisory: temporary indexing lag, reorg handling, rate limits, and API outages do not by themselves mean that a local node is unhealthy.
 
 ### Log Parsing Pipeline
 
@@ -230,6 +247,16 @@ LEVEL [timestamp] [file:line] [context] message, key: value, ...
 
 See [exporters/pox-exporter/README.md](exporters/pox-exporter/README.md) for full metrics documentation.
 
+### Stacks Block Exporter Metrics (port 9817, optional)
+
+| Metric | Description |
+|--------|-------------|
+| `stacks_api_latest_block_height` | Last validated public Stacks block height |
+| `stacks_block_exporter_up` | Current public API refresh health |
+| `stacks_block_exporter_last_success_timestamp_seconds` | Last successful refresh time |
+
+See [exporters/stacks-block-exporter/README.md](exporters/stacks-block-exporter/README.md) for the opt-in deployment and privacy model.
+
 ## Configuration
 
 ### Environment Variables (Docker)
@@ -242,6 +269,7 @@ See [exporters/pox-exporter/README.md](exporters/pox-exporter/README.md) for ful
 | `STACKS_SIGNER_METRICS` | `localhost:30001` | Stacks signer metrics endpoint |
 | `BITCOIN_METRICS` | `localhost:9332` | Bitcoin exporter endpoint |
 | `POX_EXPORTER_METRICS` | `localhost:9816` | PoX exporter endpoint |
+| `STACKS_BLOCK_EXPORTER_METRICS` | `localhost:9817` | Optional public height-reference exporter endpoint |
 | `STACKS_NODE_URL` | `http://localhost:20443` | Stacks node RPC (for PoX exporter) |
 | `POX_EXPORTER_LISTEN_ADDRESS` | `0.0.0.0` | Address for PoX exporter to bind |
 | `SIGNER_MANAGER_PRINCIPAL` | - | PoX-5 signer-manager contract principal |

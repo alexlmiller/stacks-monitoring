@@ -44,6 +44,8 @@ Copy-paste ready configurations for integrating into your existing Alloy setup:
 | File | Purpose |
 |------|---------|
 | `snippets/stacks-node-scrape.alloy` | Scrape metrics from Stacks node/signer |
+| `snippets/pox-exporter-scrape.alloy` | Scrape the optional PoX-5 exporter |
+| `snippets/stacks-block-exporter-scrape.alloy` | Opt in to the public block-height reference exporter |
 | `snippets/stacks-log-collection.alloy` | Collect logs from journal/files |
 | `snippets/stacks-level-extraction.alloy` | Extract log levels (INFO/WARN/ERROR) |
 | `snippets/stacks-log-parsing.alloy` | Parse Stacks log format, extract fields |
@@ -71,6 +73,12 @@ Most snippets support environment variable substitution:
 | `STACKS_NODE_METRICS` | `127.0.0.1:9153` | Stacks node metrics endpoint |
 | `STACKS_SIGNER_METRICS` | `127.0.0.1:30001` | Stacks signer metrics endpoint |
 | `BITCOIN_METRICS` | `127.0.0.1:9332` | Bitcoin exporter endpoint |
+| `STACKS_BLOCK_EXPORTER_METRICS` | `127.0.0.1:9817` | Optional public height-reference exporter endpoint |
+
+The block-reference snippet is intentionally not part of the default complete
+agent configuration. Start the exporter and include the snippet only when you
+want outbound public API comparison. Set `HOST_LABEL` to the same value used by
+the local Stacks node so PromQL can join both series.
 
 ### Choosing Your Setup
 

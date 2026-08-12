@@ -61,6 +61,7 @@ Standard service names:
 | `stacks-signer` | Stacks signer service |
 | `bitcoin-node` | Bitcoin node via exporter |
 | `stacks-pox` | Optional PoX cycle exporter |
+| `stacks-block-stats` | Optional public block-height reference exporter |
 | `system` | Optional node/system exporter |
 
 ### level

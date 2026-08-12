@@ -1,0 +1,43 @@
+// =============================================================================
+// Optional Public Stacks Block-Height Reference
+// =============================================================================
+// Scrapes the separate stacks-block-exporter. Enabling that exporter makes
+// outbound requests to the configured public API (Hiro mainnet by default).
+//
+// Configuration:
+//   - STACKS_BLOCK_EXPORTER_METRICS: exporter endpoint (default: 127.0.0.1:9817)
+//   - HOST_LABEL: same host label used for the local Stacks node
+//
+// Output: prometheus.relabel.stacks_block_exporter_labels.receiver
+// =============================================================================
+
+prometheus.scrape "stacks_block_exporter" {
+  targets = [
+    {
+      __address__ = coalesce(env("STACKS_BLOCK_EXPORTER_METRICS"), "127.0.0.1:9817"),
+      job         = "stacks",
+      service     = "stacks-block-stats",
+    },
+  ]
+
+  forward_to      = [prometheus.relabel.stacks_block_exporter_labels.receiver]
+  scrape_interval = "60s"
+  scrape_timeout  = "15s"
+}
+
+prometheus.relabel "stacks_block_exporter_labels" {
+  // Connect this to your prometheus.remote_write target.
+  forward_to = [prometheus.remote_write.default.receiver]
+
+  rule {
+    target_label = "host"
+    replacement  = coalesce(env("HOST_LABEL"), "stacks-node")
+  }
+}
+
+// Usage:
+// 1. Start exporters/stacks-block-exporter explicitly.
+// 2. Include this snippet in the Alloy configuration.
+// 3. Set HOST_LABEL to exactly the local Stacks node's host label.
+// 4. Point forward_to at the deployment's remote_write receiver if it is not
+//    named prometheus.remote_write.default.

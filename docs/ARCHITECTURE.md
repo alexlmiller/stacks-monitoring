@@ -105,6 +105,7 @@ Services running on your Stacks node machine:
 | Stacks Node | 9153 | Stacks blockchain node metrics |
 | Stacks Signer | 30001 | Signer service metrics |
 | Bitcoin Exporter | 9332 | Bitcoin node metrics (via exporter) |
+| Stacks Block Exporter | 9817 | Optional public block-height reference |
 | Alloy Agent | 12345 | Telemetry collector (debug UI) |
 
 ### Monitoring Hub Server
@@ -128,6 +129,7 @@ Centralized monitoring infrastructure:
 Stacks Node (:9153) ─┐
 Signer (:30001) ─────┼─► Alloy scrape ─► remote_write ─► VictoriaMetrics ─► Grafana
 Bitcoin (:9332) ─────┘
+Stacks Block Exporter (:9817, optional) ─► Alloy scrape ─► VictoriaMetrics
 ```
 
 1. **Collection**: Alloy scrapes Prometheus endpoints every 15s
@@ -135,6 +137,12 @@ Bitcoin (:9332) ─────┘
 3. **Transport**: Remote write to VictoriaMetrics/Prometheus
 4. **Storage**: Time-series database with retention
 5. **Query**: PromQL queries from Grafana
+
+The optional block exporter runs separately from local Core and PoX-5
+monitoring. It makes outbound HTTPS requests to a configured public latest-block
+API (Hiro mainnet by default), which exposes the operator's public source IP and
+request timing to that provider. Its value is advisory rather than canonical;
+dashboard and alert comparisons require an immediately healthy exporter sample.
 
 ### Logs Pipeline
 

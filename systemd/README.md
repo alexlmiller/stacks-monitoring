@@ -76,6 +76,11 @@ Edit `/etc/default/alloy`:
 | `STACKS_SIGNER_METRICS` | Signer metrics endpoint | `localhost:30001` |
 | `BITCOIN_METRICS` | Bitcoin exporter endpoint | `localhost:9332` |
 
+The optional public height comparison has its own hardened service and guide at
+[`../exporters/stacks-block-exporter`](../exporters/stacks-block-exporter). It
+binds `127.0.0.1:9817` and is scraped only when the operator explicitly adds the
+provided Alloy snippet or Prometheus job.
+
 ### Alloy Configuration
 
 The configuration file at `/etc/alloy/config.alloy` uses environment variables:

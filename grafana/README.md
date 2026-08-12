@@ -74,6 +74,7 @@ See the [`../prometheus`](../prometheus) directory for Prometheus-format alert r
 | **Current Cycle** | Current-cycle threshold and on-chain membership eligibility | Prometheus |
 | **Next Cycle** | Next-cycle threshold and on-chain membership eligibility | Prometheus |
 | **Cycle Alignment** | `/v2/pox` and PoX-5 contract reward cycles agree | Prometheus |
+| **Stacks Node Height Comparison** | Local node, signer, optional Hiro API height, and signed node-reference gap | Prometheus |
 | **Alert States** | Current status of all alerts | Grafana |
 | **Alert Events** | Timeline of alert firing/resolved | Prometheus |
 | **Alert History** | Log history of alert events | Loki |
@@ -100,6 +101,11 @@ The dashboard requires two datasources:
 When importing, you'll be prompted to select these datasources.
 
 The optional VictoriaLogs alert provisioning example uses the VictoriaLogs datasource plugin directly; the dashboard log panels use Grafana's Loki datasource type.
+
+The Hiro API series is optional. Without `stacks-block-exporter`, the height
+panel continues to show local node and signer data. When enabled, scrape the
+exporter with `service="stacks-block-stats"` and the same `host` label as the
+node. The public reference is hidden while exporter health is `0`.
 
 ## Customization
 

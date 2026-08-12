@@ -521,6 +521,54 @@ Preserve logs around the first failure. A restart may temporarily change symptom
    sum(rate(metric{job="stacks"}[5m])) by (host)
    ```
 
+## Optional Public Block Reference
+
+### Block reference exporter down
+
+Check the optional service and local metrics endpoint:
+
+```bash
+systemctl status stacks-block-exporter
+curl -fsS http://127.0.0.1:9817/health
+curl -fsS http://127.0.0.1:9817/metrics
+```
+
+For Docker, use `docker compose ps` and `docker compose logs` in
+`exporters/stacks-block-exporter`. Confirm the collector targets port `9817`
+and labels it with `service="stacks-block-stats"` plus the local node's exact
+`host` label.
+
+### Block reference API unavailable
+
+`stacks_block_exporter_up == 0` means the exporter process is running but its
+latest external request failed validation, timed out, was rate limited, or
+could not connect. The exporter deliberately does not log its configured URL,
+because it might contain sensitive query parameters. Check general outbound
+DNS/HTTPS access and review the configured URL in the protected environment
+file. Avoid reducing the recommended 60-second scrape interval.
+
+The exporter preserves its last validated height while unhealthy. This is for
+graph continuity only; supplied dashboard and alert queries exclude it until
+`stacks_block_exporter_up` returns to `1`.
+
+### Node behind public reference
+
+The alert requires the local node to remain more than 10 blocks behind a
+currently healthy reference for five minutes. Compare all sources:
+
+```promql
+max by(host) (stacks_node_stacks_tip_height)
+max by(host) (stacks_signer_stacks_node_height)
+max by(host) (stacks_api_latest_block_height{service="stacks-block-stats"})
+min by(host) (stacks_block_exporter_up{service="stacks-block-stats"})
+```
+
+Verify that the series share the same `host` label. The public value is an
+advisory external observation and may briefly differ during indexing, reorg
+handling, rate limiting, or provider incidents. Confirm local Core tip
+progress, peers, logs, and another independent explorer before restarting or
+rebuilding a node.
+
 ## Debug Commands
 
 ### Alloy Debug

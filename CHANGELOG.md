@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-08-12
+
 ### Added
 
 - PoX-5 mainnet signer-manager registration, signer-key grant, delegation threshold, on-chain membership, and current/next-cycle eligibility metrics.
@@ -27,6 +29,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - PoX alerts now monitor PoX-5 contract state and signer-set eligibility before the prepare phase.
 - Metrics documentation now reflects Stacks Core and Signer 4.x metric names.
 - The PoX exporter reads all status from the local Stacks Core RPC endpoint and no longer requires an extended API.
+- `stacks_pox_up` now requires a valid, coherent PoX snapshot rather than only a successful RPC response.
+- `stacks_pox_blocks_until_prepare_phase` remains signed after the prepare-phase deadline, and `stacks_pox_next_prepare_start_block` continues to identify the actual boundary height.
+
+### Removed
+
+- Removed the legacy `STACKER_ADDRESSES` and `STACKER_API_URL` exporter settings.
+- Removed `stacks_pox_registered_next_cycle`; use `stacks_pox5_cycle_eligible{cycle="next"}`.
+- Removed the volatile `stacks_pox_info` series; use the dedicated cycle gauges, `stacks_pox_node_info`, and `stacks_pox5_info`.
+- Retired `StacksRestackReminder`, `StacksRestackUrgent`, `StacksRestackReminderNoCheck`, and `StacksSignerNotRegistered` in favor of PoX-5 eligibility alerts.
+
+### Migration Notes
+
+- Existing PoX exporter deployments should refresh their environment file and set `SIGNER_MANAGER_PRINCIPAL` and `SIGNER_PUBLIC_KEY` to enable PoX-5 registration and eligibility monitoring.
+- `STACKER_ADDRESSES` and `STACKER_API_URL` are no longer used by the PoX exporter; all PoX-5 state now comes from the configured local Stacks Core RPC endpoint.
+- Update queries that use `stacks_pox_registered_next_cycle` or `stacks_pox_info`, and update alert routing or silences that refer to the retired alert names listed above.
+- Native exporter installations now require Python 3.9 or newer.
+- Use a 60-second PoX exporter scrape interval and a 30-second scrape timeout to accommodate the pinned local Core reads.
+- Install both `prometheus/alerts/stacks.rules.yml` and `prometheus/alerts/pox.rules.yml` when using Prometheus or VictoriaMetrics rule evaluation.
+- The public height-reference exporter is optional. If enabled, scrape it with `service="stacks-block-stats"` and the same `host` label as the local Stacks node.
 
 ## [1.2.0] - 2026-05-27
 

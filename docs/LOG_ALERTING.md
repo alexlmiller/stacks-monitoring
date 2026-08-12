@@ -18,6 +18,8 @@ The example includes:
 | `stacks-signer-log-silence` | 5m + 5m for | Detects signer service or log pipeline silence |
 | `bitcoin-node-log-silence` | 10m + 10m for | Detects Bitcoin service or log pipeline silence |
 | `stacks-signer-tenure-conflict` | 3m + 1m for | Detects repeated signer tenure warnings |
+| `stacks-signer-protocol-version-consensus-failure` | 3m + 1m for | Detects repeated signer rejections when the network cannot agree on a signer protocol version |
+| `stacks-node-pox5-prepare-ancestor-failure` | 3m + 1m for | Detects repeated reward-set failures at a PoX-5 cycle boundary |
 
 ## Query Contract
 
@@ -45,8 +47,21 @@ absent_over_time({service="stacks-node"}[3m])
 absent_over_time({service="stacks-signer"}[5m])
 absent_over_time({service="bitcoin-node"}[10m])
 sum(count_over_time({service="stacks-signer", level="WARN"} |~ "tenure" [3m])) > 5
+sum(count_over_time({service="stacks-signer"} |= "No consensus on signer protocol version" [3m])) > 2
+sum(count_over_time({service="stacks-node"} |= "Could not find prepare phase start ancestor while fetching reward set" [3m])) > 2
 ```
 
 Use `absent_over_time` for silence detection. A bare `sum(count_over_time(...)) < 1` expression may produce no series when logs are absent, which prevents the alert from firing.
 
 Keep these alerts separate from Prometheus rule files unless you first create log-derived metrics.
+
+## PoX-5 boundary signals
+
+The two PoX-5 boundary alerts intentionally match exact Core and Signer messages rather than broad error levels. A few isolated messages can occur while peers converge, so the examples require repeated failures. When either alert fires:
+
+1. Compare local Stacks and Bitcoin heights with another mainnet source.
+2. Check whether `/v2/pox` and the PoX-5 `get-pox-info` read-only call report the same reward cycle.
+3. Confirm the node and signer releases are compatible with the active protocol epoch.
+4. Look for the paired node and signer messages across multiple operators before treating the problem as host-local.
+
+Repeated service restarts do not repair a network-wide activation or reward-set consensus failure and can obscure the original evidence.

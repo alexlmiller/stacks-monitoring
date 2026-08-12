@@ -156,8 +156,10 @@ stacks_node_neighbors_outbound{service="stacks-node"}
 stacks_signer_current_reward_cycle{service="stacks-signer"}
 
 # PoX-5 signer-manager eligibility
-stacks_pox5_cycle_eligible{service="stacks-pox", cycle="next"}
+stacks_pox5_cycle_eligible{service="stacks-pox", cycle="next", reward_cycle="142"}
 ```
+
+PoX-5 per-cycle metrics use `cycle="current|next"` for dashboard-friendly relative selection and `reward_cycle="<absolute-id>"` for unambiguous boundary analysis.
 
 ### Log Queries
 

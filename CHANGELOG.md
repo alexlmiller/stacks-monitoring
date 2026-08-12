@@ -9,10 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- PoX-5 mainnet signer-manager registration, signer-key grant, delegation threshold, and current/next-cycle eligibility metrics.
+- PoX-5 mainnet signer-manager registration, signer-key grant, delegation threshold, on-chain membership, and current/next-cycle eligibility metrics.
+- Boundary-safe absolute cycle labels and node/contract reward-cycle alignment monitoring.
+- Stable Core-tip pinning, active PoX-contract verification, and fail-closed response validation.
 - Stacks chain identity and node version metrics with wrong-chain alerting.
-- Fixture-based exporter coverage for healthy, unregistered, missing-grant, below-threshold, next-cycle-ineligible, and RPC-failure states.
-- Dashboard status panels for PoX-5 manager registration, signer-key matching, and current/next-cycle eligibility.
+- Fixture-based exporter coverage for healthy, unregistered, missing-grant, below-threshold, next-cycle-ineligible, RPC-failure, malformed-response, wrong-contract, and unstable-tip states.
+- Dashboard status panels for PoX-5 manager registration, signer-key matching, grant validity, cycle alignment, and current/next-cycle eligibility.
+- VictoriaLogs alerts for repeated signer protocol-version consensus failures and PoX-5 prepare-ancestor failures at reward-cycle boundaries.
 - CI validation for exporter tests, Python formatting, YAML/JSON, Prometheus rules, and Docker Compose configuration.
 
 ### Changed

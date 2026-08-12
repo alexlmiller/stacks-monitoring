@@ -149,11 +149,14 @@ Scrape port `9816` with `service="stacks-pox"`. See the [PoX-5 exporter guide](e
 | StacksPoXWrongChain | Critical | Exporter is not connected to mainnet |
 | StacksPoX5ManagerNotRegistered | Critical | Signer-manager is not registered |
 | StacksPoX5SignerKeyMismatch | Critical | Registered and configured signer keys differ |
+| StacksPoX5SignerGrantInvalid | Warning | Signer-key grant is missing or revoked |
+| StacksPoX5ContractCycleMismatch | Warning | `/v2/pox` and PoX-5 contract cycles disagree |
+| StacksPoX5EligibilityStateMismatch | Warning | Delegation threshold and on-chain membership disagree |
 | StacksPoX5CurrentCycleIneligible | Critical | Current-cycle signer-set requirements are not met |
 | StacksPoX5NextCycleEligibilityWarning | Warning | Next-cycle requirements are unmet near prepare phase |
 | StacksPoX5NextCycleEligibilityUrgent | Critical | Next-cycle requirements are unmet within 144 blocks |
 
-Log-silence alerts require Loki/VictoriaLogs alerting or a log-derived metric; they are documented separately instead of included in Prometheus rule files.
+Log-silence and exact PoX-5 boundary-message alerts require Loki/VictoriaLogs alerting or a log-derived metric; they are documented separately instead of included in Prometheus rule files.
 
 ### Intentional Scope
 
@@ -217,9 +220,12 @@ LEVEL [timestamp] [file:line] [context] message, key: value, ...
 | `stacks_pox_next_cycle` | Next PoX cycle number |
 | `stacks_pox_current_burn_height` | Current Bitcoin block height |
 | `stacks_pox_expected_chain` | Whether the exporter is connected to mainnet |
+| `stacks_pox5_active_contract` | Whether Core identifies the configured PoX-5 contract as active |
 | `stacks_pox5_manager_registered` | Signer-manager registration state |
 | `stacks_pox5_signer_grant_valid` | Signer-key grant validity |
 | `stacks_pox5_delegated_ustx` | Current and next-cycle delegated amount |
+| `stacks_pox5_signer_set_member` | Current and next-cycle on-chain membership |
+| `stacks_pox5_contract_cycle_aligned` | Node and PoX-5 contract cycle alignment |
 | `stacks_pox5_cycle_eligible` | Current and next-cycle signer-set eligibility |
 
 See [exporters/pox-exporter/README.md](exporters/pox-exporter/README.md) for full metrics documentation.

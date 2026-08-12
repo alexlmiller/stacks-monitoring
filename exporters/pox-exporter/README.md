@@ -10,9 +10,11 @@ Prometheus exporter for PoX-5 mainnet cycle, signer-manager, and signer-set elig
 - Signer-manager registration and registered signer key
 - Signer-key grant validity
 - Current-cycle and next-cycle delegated STX
-- Signer-set threshold and derived eligibility
+- Signer-set threshold, on-chain membership, and derived eligibility
+- Active PoX contract identity and reward-cycle alignment
+- Stable, tip-pinned snapshots across every PoX-5 contract read
 
-The exporter calls `/v2/info`, `/v2/pox`, and PoX-5 read-only contract functions. It does not require a Hiro extended API.
+The exporter calls `/v2/info`, `/v3/tenures/info`, `/v2/pox`, and PoX-5 read-only contract functions. It obtains the canonical Core tip from `/v3/tenures/info`, pins `/v2/pox` and every contract call to that tip, and verifies that the burn tip and chain identity stay stable around those reads. Normal Stacks-tip progress is accepted because every stateful read remains pinned to one coherent anchor. It does not require a Hiro extended API.
 
 ## Quick start
 
@@ -69,8 +71,8 @@ Cycle metrics remain available if signer-manager configuration is omitted. `stac
 
 | Metric | Description |
 |---|---|
-| `stacks_pox_up` | `/v2/pox` RPC health |
-| `stacks_pox_node_info_up` | `/v2/info` RPC health |
+| `stacks_pox_up` | Valid, stable `/v2/pox` snapshot health |
+| `stacks_pox_node_info_up` | Valid, stable `/v2/info` + `/v3/tenures/info` chain anchor health |
 | `stacks_pox_expected_chain` | Whether the node chain ID matches `EXPECTED_CHAIN_ID` |
 | `stacks_pox_chain_id` | Numeric chain ID reported by the node |
 | `stacks_pox_node_info` | Chain ID and server version labels |
@@ -85,22 +87,30 @@ Cycle metrics remain available if signer-manager configuration is omitted. `stac
 | `stacks_pox_prepare_length` | Prepare-phase length returned by the node |
 | `stacks_pox_reward_length` | Derived reward-phase length |
 
+`stacks_pox_blocks_until_prepare_phase` becomes negative after the prepare phase begins. This is expected; the urgent next-cycle eligibility alert remains active at and after that deadline.
+
 ### PoX-5 signer-manager
 
 | Metric | Description |
 |---|---|
 | `stacks_pox5_configured` | Whether signer-manager inputs are configured |
+| `stacks_pox5_active_contract` | Whether `/v2/pox` identifies the configured PoX-5 contract as active |
 | `stacks_pox5_contract_up` | Whether all required contract reads succeeded |
 | `stacks_pox5_manager_registered` | Whether the signer-manager is registered |
 | `stacks_pox5_signer_key_matches` | Whether the registered key matches `SIGNER_PUBLIC_KEY` |
 | `stacks_pox5_signer_grant_valid` | Whether the signer-key grant exists and remains valid |
 | `stacks_pox5_signer_set_min_ustx` | Contract-reported signer-set threshold |
 | `stacks_pox5_contract_reward_cycle` | Contract-reported current reward cycle |
-| `stacks_pox5_delegated_ustx{cycle="current|next"}` | Delegated amount by relative cycle |
-| `stacks_pox5_delegation_shortfall_ustx{cycle="current|next"}` | Amount below the signer-set threshold |
-| `stacks_pox5_cycle_eligible{cycle="current|next"}` | Derived registration, key, and threshold eligibility |
+| `stacks_pox5_contract_cycle_aligned` | Whether PoX-5 and `/v2/pox` report the same current reward cycle |
+| `stacks_pox5_delegated_ustx{cycle="current|next",reward_cycle="..."}` | Delegated amount by relative and absolute cycle |
+| `stacks_pox5_delegation_shortfall_ustx{cycle="current|next",reward_cycle="..."}` | Amount below the signer-set threshold |
+| `stacks_pox5_signer_set_member{cycle="current|next",reward_cycle="..."}` | On-chain signer-set membership |
+| `stacks_pox5_threshold_membership_consistent{cycle="current|next",reward_cycle="..."}` | Whether threshold and membership results agree |
+| `stacks_pox5_cycle_eligible{cycle="current|next",reward_cycle="..."}` | Derived registration, key, threshold, and membership eligibility |
 
-`stacks_pox5_cycle_eligible` verifies contract registration, signer-key equality, and delegated amount at or above the contract threshold. It does not claim that a signer is already present in a finalized reward set.
+`stacks_pox5_cycle_eligible` verifies contract registration, signer-key equality, delegated amount at or above the contract threshold, and membership returned by `signer-set-contains-for-cycle`.
+
+The relative `current` and `next` labels are anchored to the local node's `/v2/pox` cycle, while `reward_cycle` preserves the absolute cycle ID. This avoids relabeling the active cycle when PoX-5 contract state briefly trails the burnchain at a boundary. `stacks_pox5_contract_cycle_aligned` reports that lag explicitly. Malformed, partial, wrong-contract, or unstable Core responses fail closed without emitting derived eligibility metrics.
 
 Grant validity is reported separately because revoking a grant prevents future registration calls but does not by itself remove an existing signer registration.
 

@@ -115,10 +115,11 @@ Confirm Prometheus or Alloy targets the exporter with `service="stacks-pox"`.
 
 ### PoX API unreachable
 
-The exporter must reach both Core RPC endpoints locally:
+The exporter must reach all three Core RPC endpoints locally:
 
 ```bash
 curl -fsS http://localhost:20443/v2/info | jq .
+curl -fsS http://localhost:20443/v3/tenures/info | jq .
 curl -fsS http://localhost:20443/v2/pox | jq .
 ```
 
@@ -157,6 +158,28 @@ POX5_CONTRACT_NAME=pox-5
 
 Then inspect Core RPC logs and the `stacks_pox5_contract_up` metric. A wrong manager principal, malformed public key, unavailable contract, or RPC decoding error will keep the metric at `0`.
 
+### PoX-5 contract not active
+
+Compare the active contract reported by Core with the exporter configuration:
+
+```bash
+curl -fsS http://localhost:20443/v2/pox | jq -r .contract_id
+```
+
+It must equal `POX5_CONTRACT_ADDRESS.POX5_CONTRACT_NAME`. If it does not, verify the node version, mainnet chain ID, sync state, and PoX-5 activation before changing configuration. The exporter deliberately withholds contract-derived eligibility metrics while this check fails.
+
+### PoX-5 contract cycle mismatch
+
+Compare the burnchain-derived cycle with the cycle visible to the PoX-5 contract:
+
+```promql
+stacks_pox_current_cycle
+stacks_pox5_contract_reward_cycle
+stacks_pox5_contract_cycle_aligned
+```
+
+The exporter uses `/v2/pox` as the canonical source for the relative `current` and `next` labels, and includes the absolute cycle in the `reward_cycle` label. A short mismatch can occur while the first Stacks block of a new Bitcoin reward cycle is being processed. If it lasts more than a few minutes, check whether the Stacks tip is advancing and inspect the PoX-5 boundary log alerts below.
+
 ### PoX-5 manager not registered
 
 Confirm the signer-manager completed its PoX-5 `register-signer` transaction and that it registered the same signer public key configured in the exporter. The contract-derived `stacks_pox5_manager_registered` metric must be `1`.
@@ -178,9 +201,20 @@ stacks_pox5_manager_registered
 stacks_pox5_signer_key_matches
 stacks_pox5_delegated_ustx{cycle="current"}
 stacks_pox5_signer_set_min_ustx
+stacks_pox5_signer_set_member{cycle="current"}
 ```
 
-The eligibility metric requires a registered manager, matching signer key, and delegated amount at or above the contract-reported signer-set minimum.
+The eligibility metric requires a registered manager, matching signer key, delegated amount at or above the contract-reported signer-set minimum, and actual on-chain membership for the cycle.
+
+### PoX-5 eligibility state mismatch
+
+`stacks_pox5_threshold_membership_consistent{cycle="current|next"}` is `0` when the delegated amount's threshold result disagrees with `signer-set-contains-for-cycle`. This may be transient while a state-changing transaction is being processed. If it persists, inspect the absolute `reward_cycle` label, confirm the Stacks tip is advancing, and compare:
+
+```promql
+stacks_pox5_delegated_ustx
+stacks_pox5_signer_set_min_ustx
+stacks_pox5_signer_set_member
+```
 
 ### PoX-5 next cycle ineligible
 
@@ -249,6 +283,23 @@ Inspect `stacks_pox5_delegation_shortfall_ustx{cycle="next"}` and `stacks_pox_bl
 
 3. **Check pipeline order in Alloy config**
    - Level extraction must happen before `loki.write`
+
+### Signer protocol version consensus failure
+
+Repeated `No consensus on signer protocol version` rejections mean the signer cannot validate proposed blocks because the observed signer set has not converged on a protocol version. Check:
+
+1. The Stacks node and signer are on releases compatible with the active epoch.
+2. The Stacks and Bitcoin heights are advancing.
+3. Other operators report the same rejection around the reward-cycle boundary.
+4. The paired node-side PoX-5 ancestor failure below is present.
+
+Treat a repeated, multi-operator signal as a network incident rather than repeatedly restarting an otherwise healthy local signer.
+
+### PoX-5 prepare-phase ancestor failure
+
+Repeated `Could not find prepare phase start ancestor while fetching reward set` errors mean Stacks Core cannot resolve the chain ancestor needed to calculate the PoX-5 reward set. Compare `stacks_pox_current_cycle` with `stacks_pox5_contract_reward_cycle`, verify the node tip is advancing, and check whether peers or other public nodes are stalled at the same height.
+
+Preserve logs around the first failure. A restart may temporarily change symptoms without resolving a reward-cycle or activation-boundary consensus problem.
 
 ### Log volume too high
 

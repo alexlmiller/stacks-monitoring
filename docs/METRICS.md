@@ -124,7 +124,7 @@ Exposed on port `9816` by default.
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `stacks_pox_up` | Gauge | 1 if API reachable, 0 otherwise |
+| `stacks_pox_up` | Gauge | 1 if `/v2/pox` produced a valid stable snapshot, 0 otherwise |
 | `stacks_pox_current_cycle` | Gauge | Current PoX cycle number |
 | `stacks_pox_next_cycle` | Gauge | Next PoX cycle number |
 | `stacks_pox_current_burn_height` | Gauge | Current Bitcoin block height |
@@ -141,21 +141,30 @@ Exposed on port `9816` by default.
 | `stacks_pox_prepare_length` | Gauge | Prepare phase length reported by the node |
 | `stacks_pox_reward_length` | Gauge | Derived reward phase length |
 
+`stacks_pox_blocks_until_prepare_phase` is signed and becomes negative once the prepare phase has begun. Negative values therefore mean the next-cycle eligibility deadline has passed, not that the exporter is unhealthy.
+
 ### PoX-5 signer-manager status
 
 | Metric | Type | Description |
 |--------|------|-------------|
 | `stacks_pox5_configured` | Gauge | Signer-manager inputs configured |
+| `stacks_pox5_active_contract` | Gauge | `/v2/pox` identifies the configured PoX-5 contract as active |
 | `stacks_pox5_contract_up` | Gauge | Required PoX-5 contract reads succeeded |
 | `stacks_pox5_manager_registered` | Gauge | Signer-manager registered in PoX-5 |
 | `stacks_pox5_signer_key_matches` | Gauge | Registered key matches configuration |
 | `stacks_pox5_signer_grant_valid` | Gauge | Signer-key grant exists and is valid |
 | `stacks_pox5_signer_set_min_ustx` | Gauge | Contract-reported signer-set threshold |
+| `stacks_pox5_contract_reward_cycle` | Gauge | Current reward cycle visible to the PoX-5 contract |
+| `stacks_pox5_contract_cycle_aligned` | Gauge | PoX-5 contract cycle agrees with `/v2/pox` |
 | `stacks_pox5_delegated_ustx` | Gauge | Delegated uSTX with `cycle="current|next"` |
 | `stacks_pox5_delegation_shortfall_ustx` | Gauge | uSTX below threshold by relative cycle |
-| `stacks_pox5_cycle_eligible` | Gauge | Registration, key, and threshold eligibility by relative cycle |
+| `stacks_pox5_signer_set_member` | Gauge | On-chain membership by relative and absolute cycle |
+| `stacks_pox5_threshold_membership_consistent` | Gauge | Delegation threshold and membership agree |
+| `stacks_pox5_cycle_eligible` | Gauge | Registration, key, threshold, and membership eligibility by cycle |
 
-The PoX-5 metrics require `SIGNER_MANAGER_PRINCIPAL` and `SIGNER_PUBLIC_KEY`. Contract state is read from the local Stacks Core node.
+The PoX-5 metrics require `SIGNER_MANAGER_PRINCIPAL` and `SIGNER_PUBLIC_KEY`. Contract state is read from the local Stacks Core node and pinned to the canonical block ID returned by `/v3/tenures/info`.
+
+Per-cycle PoX-5 metrics have `cycle="current|next"` and `reward_cycle="<absolute-id>"` labels. Relative labels follow `/v2/pox`, not the potentially lagging contract cycle at a reward-cycle boundary.
 
 ## Intentional Scope
 

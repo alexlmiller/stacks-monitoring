@@ -624,7 +624,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 3, "w": 6, "x": 0, "y": 5 },
+      "gridPos": { "h": 3, "w": 4, "x": 0, "y": 5 },
       "id": 707,
       "options": {
         "colorMode": "background",
@@ -675,7 +675,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 3, "w": 6, "x": 6, "y": 5 },
+      "gridPos": { "h": 3, "w": 4, "x": 4, "y": 5 },
       "id": 708,
       "options": {
         "colorMode": "background",
@@ -703,7 +703,58 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "description": "Current-cycle registration, key, and delegated-amount eligibility.",
+      "description": "Whether the configured signer key has a valid PoX-5 grant for this manager.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 0, "text": "INVALID" },
+                "1": { "color": "green", "index": 1, "text": "VALID" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 4, "x": 8, "y": 5 },
+      "id": 711,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "10.0.0",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "last_over_time(stacks_pox5_signer_grant_valid{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "instant": true,
+          "legendFormat": "Grant",
+          "refId": "A"
+        }
+      ],
+      "title": "Signer Grant",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Current-cycle registration, key, delegated-amount, and on-chain membership eligibility.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
@@ -726,7 +777,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 3, "w": 6, "x": 12, "y": 5 },
+      "gridPos": { "h": 3, "w": 4, "x": 12, "y": 5 },
       "id": 709,
       "options": {
         "colorMode": "background",
@@ -754,7 +805,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
-      "description": "Next-cycle registration, key, and delegated-amount eligibility.",
+      "description": "Next-cycle registration, key, delegated-amount, and on-chain membership eligibility.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "thresholds" },
@@ -777,7 +828,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 3, "w": 6, "x": 18, "y": 5 },
+      "gridPos": { "h": 3, "w": 4, "x": 16, "y": 5 },
       "id": 710,
       "options": {
         "colorMode": "background",
@@ -801,6 +852,57 @@
         }
       ],
       "title": "Next Cycle",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "description": "Whether the PoX-5 contract and /v2/pox agree on the current reward cycle.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "thresholds" },
+          "mappings": [
+            {
+              "options": {
+                "0": { "color": "red", "index": 0, "text": "MISMATCH" },
+                "1": { "color": "green", "index": 1, "text": "ALIGNED" }
+              },
+              "type": "value"
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 3, "w": 4, "x": 20, "y": 5 },
+      "id": 712,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false },
+        "showPercentChange": false,
+        "textMode": "auto",
+        "wideLayout": true
+      },
+      "pluginVersion": "10.0.0",
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          "editorMode": "code",
+          "expr": "last_over_time(stacks_pox5_contract_cycle_aligned{service=\"stacks-pox\", host=\"$host\"}[5m])",
+          "instant": true,
+          "legendFormat": "Cycle",
+          "refId": "A"
+        }
+      ],
+      "title": "Cycle Alignment",
       "type": "stat"
     },
     {

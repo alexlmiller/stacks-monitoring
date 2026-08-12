@@ -31,6 +31,14 @@
     "okay": true,
     "result": "0x01000000000000000000000009502f9000"
   },
+  "signer-set-member": {
+    "okay": true,
+    "result": "0x03"
+  },
+  "signer-set-not-member": {
+    "okay": true,
+    "result": "0x04"
+  },
   "rpc-failure": {
     "okay": false,
     "cause": "NoSuchContract"

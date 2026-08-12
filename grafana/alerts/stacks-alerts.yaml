@@ -606,6 +606,45 @@ groups:
           severity: warning
           issue_type: local
 
+      # Stacks Core RPC health
+      - uid: stacks-pox-api-unreachable
+        title: "PoX-5 Exporter Cannot Reach Stacks Core"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'min(stacks_pox_up or stacks_pox_node_info_up)'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B < 1"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "PoX-5 exporter cannot reach Stacks Core"
+          description: "The exporter cannot obtain a stable snapshot from /v2/info, /v3/tenures/info, and /v2/pox on its configured Stacks Core node."
+        labels:
+          alertname: stacks-pox-api-unreachable
+          service: stacks-pox
+          severity: warning
+          issue_type: local
+
       # Wrong Stacks chain
       - uid: stacks-pox-wrong-chain
         title: "PoX-5 Exporter Connected to Wrong Chain"
@@ -633,7 +672,7 @@ groups:
               expression: "$B < 1"
               refId: C
               type: math
-        noDataState: Alerting
+        noDataState: OK
         execErrState: Alerting
         for: 5m
         annotations:
@@ -641,6 +680,84 @@ groups:
           description: "The exporter chain ID does not match EXPECTED_CHAIN_ID. Mainnet uses 0x00000001."
         labels:
           alertname: stacks-pox-wrong-chain
+          service: stacks-pox
+          severity: critical
+          issue_type: local
+
+      # Signer-manager configuration
+      - uid: stacks-pox5-monitoring-not-configured
+        title: "PoX-5 Signer-Manager Monitoring Not Configured"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'stacks_pox5_configured'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B < 1"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 15m
+        annotations:
+          summary: "PoX-5 signer-manager monitoring is not configured"
+          description: "Set SIGNER_MANAGER_PRINCIPAL and SIGNER_PUBLIC_KEY to enable registration and eligibility monitoring."
+        labels:
+          alertname: stacks-pox5-monitoring-not-configured
+          service: stacks-pox
+          severity: warning
+          issue_type: local
+
+      # Active PoX contract identity
+      - uid: stacks-pox5-contract-not-active
+        title: "PoX-5 Contract Not Active"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'stacks_pox5_configured == 1 and stacks_pox5_active_contract == 0'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B > 0"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "Configured PoX-5 contract is not active"
+          description: "/v2/pox does not identify POX5_CONTRACT_ADDRESS.POX5_CONTRACT_NAME as the active PoX contract. Check node version, sync, and activation state."
+        labels:
+          alertname: stacks-pox5-contract-not-active
           service: stacks-pox
           severity: critical
           issue_type: local
@@ -656,7 +773,7 @@ groups:
               to: 0
             datasourceUid: PROMETHEUS_DATASOURCE_UID
             model:
-              expr: 'stacks_pox5_configured == 1 and stacks_pox5_contract_up == 0'
+              expr: 'stacks_pox5_configured == 1 and stacks_pox5_active_contract == 1 and stacks_pox5_contract_up == 0'
               instant: true
               refId: A
           - refId: B
@@ -723,6 +840,162 @@ groups:
           severity: critical
           issue_type: local
 
+      # Registered key must match the configured signer
+      - uid: stacks-pox5-signer-key-mismatch
+        title: "PoX-5 Signer Key Mismatch"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'stacks_pox5_manager_registered == 1 and stacks_pox5_signer_key_matches == 0'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B > 0"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "PoX-5 signer key does not match exporter configuration"
+          description: "The key registered for the signer-manager differs from SIGNER_PUBLIC_KEY."
+        labels:
+          alertname: stacks-pox5-signer-key-mismatch
+          service: stacks-signer
+          severity: critical
+          issue_type: local
+
+      # Signer-key grant remains valid
+      - uid: stacks-pox5-signer-grant-invalid
+        title: "PoX-5 Signer-Key Grant Invalid"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 900
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'stacks_pox5_contract_up == 1 and stacks_pox5_signer_grant_valid == 0'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B > 0"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 15m
+        annotations:
+          summary: "PoX-5 signer-key grant is missing or revoked"
+          description: "Existing registration may continue, but future registration transactions will fail until the grant is restored."
+        labels:
+          alertname: stacks-pox5-signer-grant-invalid
+          service: stacks-signer
+          severity: warning
+          issue_type: local
+
+      # Contract cycle should follow the burnchain cycle from /v2/pox
+      - uid: stacks-pox5-contract-cycle-mismatch
+        title: "PoX-5 Contract Cycle Mismatch"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: 'stacks_pox5_contract_up == 1 and stacks_pox5_contract_cycle_aligned == 0'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B > 0"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "PoX-5 contract and node reward cycles disagree"
+          description: "The PoX-5 get-pox-info reward cycle is behind or ahead of /v2/pox. Check node progress and PoX-5 boundary logs if this persists."
+        labels:
+          alertname: stacks-pox5-contract-cycle-mismatch
+          service: stacks-node
+          severity: warning
+          issue_type: network
+
+      # Delegation threshold and on-chain membership should agree
+      - uid: stacks-pox5-eligibility-state-mismatch
+        title: "PoX-5 Eligibility State Mismatch"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: '(stacks_pox5_threshold_membership_consistent == bool 0) and ignoring(cycle, reward_cycle) (stacks_pox5_contract_up == 1)'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B > 0"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "PoX-5 delegation threshold and signer-set membership disagree"
+          description: "Delegated STX and on-chain signer-set membership disagree for a monitored cycle. Investigate if the mismatch persists."
+        labels:
+          alertname: stacks-pox5-eligibility-state-mismatch
+          service: stacks-signer
+          severity: warning
+          issue_type: network
+
       # Current-cycle eligibility
       - uid: stacks-pox5-current-cycle-ineligible
         title: "PoX-5 Current Cycle Ineligible"
@@ -734,7 +1007,7 @@ groups:
               to: 0
             datasourceUid: PROMETHEUS_DATASOURCE_UID
             model:
-              expr: 'stacks_pox5_contract_up == 1 and stacks_pox5_cycle_eligible{cycle="current"} == 0'
+              expr: '(stacks_pox5_cycle_eligible{cycle="current"} == bool 0) and ignoring(cycle, reward_cycle) (stacks_pox5_contract_up == 1)'
               instant: true
               refId: A
           - refId: B
@@ -755,7 +1028,7 @@ groups:
         for: 5m
         annotations:
           summary: "PoX-5 signer-manager is ineligible in the current cycle"
-          description: "Registration, signer key, or delegated STX does not meet current-cycle signer-set requirements."
+          description: "Registration, signer key, delegated STX, or on-chain signer-set membership does not meet current-cycle requirements."
         labels:
           alertname: stacks-pox5-current-cycle-ineligible
           service: stacks-signer
@@ -773,7 +1046,7 @@ groups:
               to: 0
             datasourceUid: PROMETHEUS_DATASOURCE_UID
             model:
-              expr: 'stacks_pox_blocks_until_prepare_phase > 0 and stacks_pox_blocks_until_prepare_phase < 720 and stacks_pox5_cycle_eligible{cycle="next"} == 0'
+              expr: '(stacks_pox5_cycle_eligible{cycle="next"} == bool 0) and ignoring(cycle, reward_cycle) (stacks_pox_blocks_until_prepare_phase > 144) and ignoring(cycle, reward_cycle) (stacks_pox_blocks_until_prepare_phase < 720)'
               instant: true
               refId: A
           - refId: B
@@ -799,4 +1072,43 @@ groups:
           alertname: stacks-pox5-next-cycle-ineligible
           service: stacks-signer
           severity: warning
+          issue_type: local
+
+      # Urgent next-cycle deadline
+      - uid: stacks-pox5-next-cycle-urgent
+        title: "PoX-5 Next Cycle Eligibility Urgent"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: PROMETHEUS_DATASOURCE_UID
+            model:
+              expr: '(stacks_pox5_cycle_eligible{cycle="next"} == bool 0) and ignoring(cycle, reward_cycle) (stacks_pox_blocks_until_prepare_phase <= 144)'
+              instant: true
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              expression: A
+              reducer: last
+              refId: B
+              type: reduce
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              expression: "$B > 0"
+              refId: C
+              type: math
+        noDataState: OK
+        execErrState: Alerting
+        for: 5m
+        annotations:
+          summary: "PoX-5 next-cycle eligibility requires immediate attention"
+          description: "The prepare-phase deadline is within 144 burn blocks or has passed, and next-cycle signer-set requirements are not met."
+        labels:
+          alertname: stacks-pox5-next-cycle-urgent
+          service: stacks-signer
+          severity: critical
           issue_type: local

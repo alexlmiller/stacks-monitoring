@@ -1,0 +1,46 @@
+{
+  "get-pox-info": {
+    "okay": true,
+    "result": "0x070c000000061c66697273742d6275726e636861696e2d626c6f636b2d68656967687401000000000000000000000000000a29c20f6d696e2d616d6f756e742d757374780100000000000000000000000ba43b740014707265706172652d6379636c652d6c656e67746801000000000000000000000000000000640f7265776172642d6379636c652d6964010000000000000000000000000000007b137265776172642d6379636c652d6c656e677468010000000000000000000000000000083418746f74616c2d6c69717569642d737570706c792d7573747801000000000000000000038d7ea4c68000"
+  },
+  "get-signer-info-registered": {
+    "okay": true,
+    "result": "0x0a0200000021032222222222222222222222222222222222222222222222222222222222222222"
+  },
+  "get-signer-info-unregistered": {
+    "okay": true,
+    "result": "0x09"
+  },
+  "verify-signer-key-grant-valid": {
+    "okay": true,
+    "result": "0x0703"
+  },
+  "verify-signer-key-grant-missing": {
+    "okay": true,
+    "result": "0x08010000000000000000000000000000002c"
+  },
+  "delegated-current": {
+    "okay": true,
+    "result": "0x0100000000000000000000001176592e00"
+  },
+  "delegated-next": {
+    "okay": true,
+    "result": "0x0100000000000000000000000df8475800"
+  },
+  "delegated-below-threshold": {
+    "okay": true,
+    "result": "0x01000000000000000000000009502f9000"
+  },
+  "signer-set-member": {
+    "okay": true,
+    "result": "0x03"
+  },
+  "signer-set-not-member": {
+    "okay": true,
+    "result": "0x04"
+  },
+  "rpc-failure": {
+    "okay": false,
+    "cause": "NoSuchContract"
+  }
+}

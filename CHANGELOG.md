@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- PoX-5 mainnet signer-manager registration, signer-key grant, delegation threshold, on-chain membership, and current/next-cycle eligibility metrics.
+- Boundary-safe absolute cycle labels and node/contract reward-cycle alignment monitoring.
+- Stable Core-tip pinning, active PoX-contract verification, and fail-closed response validation.
+- Stacks chain identity and node version metrics with wrong-chain alerting.
+- Fixture-based exporter coverage for healthy, unregistered, missing-grant, below-threshold, next-cycle-ineligible, RPC-failure, malformed-response, wrong-contract, and unstable-tip states.
+- Dashboard status panels for PoX-5 manager registration, signer-key matching, grant validity, cycle alignment, and current/next-cycle eligibility.
+- VictoriaLogs alerts for repeated signer protocol-version consensus failures and PoX-5 prepare-ancestor failures at reward-cycle boundaries.
+- CI validation for exporter tests, Python formatting, YAML/JSON, Prometheus rules, and Docker Compose configuration.
+
+### Changed
+
+- PoX alerts now monitor PoX-5 contract state and signer-set eligibility before the prepare phase.
+- Metrics documentation now reflects Stacks Core and Signer 4.x metric names.
+- The PoX exporter reads all status from the local Stacks Core RPC endpoint and no longer requires an extended API.
+
 ## [1.2.0] - 2026-05-27
 
 ### Added

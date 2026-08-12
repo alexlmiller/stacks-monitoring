@@ -9,9 +9,12 @@ Copy `alerts/stacks.rules.yml` to your Prometheus rules directory:
 ```bash
 # For Prometheus
 cp alerts/stacks.rules.yml /etc/prometheus/rules/
+cp alerts/pox.rules.yml /etc/prometheus/rules/
 
 # Verify syntax
-promtool check rules /etc/prometheus/rules/stacks.rules.yml
+promtool check rules \
+  /etc/prometheus/rules/stacks.rules.yml \
+  /etc/prometheus/rules/pox.rules.yml
 
 # Reload Prometheus
 curl -X POST http://localhost:9090/-/reload
@@ -27,10 +30,20 @@ systemctl reload prometheus
 | **StacksNodeDown** | Critical | Node metrics unreachable for 3m |
 | **BitcoinNodeDown** | Critical | Bitcoin metrics unreachable for 3m |
 | **StacksSignerHighRejection** | Warning | Block rejection rate > 50% |
-| **StacksSignerNotRegistered** | Warning | Signer not registered for cycle |
 | **StacksSignerStateConflicts** | Warning | State machine conflicts detected |
 | **StacksSignerSlowResponse** | Warning | 95th percentile latency > 60s |
 | **StacksNodeLowPeers** | Warning | Peer count < 10 |
+| **StacksPoXWrongChain** | Critical | Exporter is not connected to mainnet |
+| **StacksPoX5ContractNotActive** | Critical | Configured PoX-5 contract is not active |
+| **StacksPoX5ContractReadFailed** | Warning | Required PoX-5 contract reads fail |
+| **StacksPoX5ContractCycleMismatch** | Warning | Core and PoX-5 contract cycles disagree |
+| **StacksPoX5ManagerNotRegistered** | Critical | Signer-manager is not registered |
+| **StacksPoX5SignerKeyMismatch** | Critical | Registered and configured signer keys differ |
+| **StacksPoX5SignerGrantInvalid** | Warning | Signer-key grant is missing or revoked |
+| **StacksPoX5EligibilityStateMismatch** | Warning | Delegation threshold and signer-set membership disagree |
+| **StacksPoX5CurrentCycleIneligible** | Critical | Current-cycle requirements are unmet |
+| **StacksPoX5NextCycleEligibilityWarning** | Warning | Next-cycle requirements are unmet near prepare phase |
+| **StacksPoX5NextCycleEligibilityUrgent** | Critical | Next-cycle requirements are unmet at or after the deadline |
 
 Log-silence alerts require a log backend such as Loki or VictoriaLogs, or a log-derived metric. They are intentionally not included in these Prometheus-only rule files.
 
@@ -55,6 +68,16 @@ scrape_configs:
         labels:
           host: 'stacks-node'
           service: 'stacks-signer'
+
+  # PoX-5 signer-manager exporter
+  - job_name: 'stacks-pox'
+    scrape_interval: 60s
+    scrape_timeout: 30s
+    static_configs:
+      - targets: ['your-node:9816']
+        labels:
+          host: 'stacks-node'
+          service: 'stacks-pox'
 
   # Bitcoin exporter metrics
   - job_name: 'bitcoin-node'

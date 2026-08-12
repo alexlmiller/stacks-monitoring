@@ -193,3 +193,91 @@ groups:
           service: stacks-signer
           severity: warning
           issue_type: network
+
+      - uid: stacks-signer-protocol-version-consensus-failure
+        title: "Stacks Signer Protocol Version Consensus Failure"
+        condition: B
+        data:
+          - refId: A
+            queryType: stats
+            relativeTimeRange:
+              from: 180
+              to: 0
+            datasourceUid: VICTORIALOGS_DATASOURCE_UID
+            model:
+              datasource:
+                type: victoriametrics-logs-datasource
+                uid: VICTORIALOGS_DATASOURCE_UID
+              editorMode: code
+              expr: '{service="stacks-signer"} _msg:~"No consensus on signer protocol version" | stats count() as protocol_consensus_failures'
+              intervalMs: 1000
+              maxDataPoints: 43200
+              queryType: stats
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: "$A > 2"
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: B
+              type: math
+        noDataState: OK
+        execErrState: OK
+        for: 1m
+        annotations:
+          summary: "Signers cannot reach protocol-version consensus"
+          description: "More than 2 signer rejections reporting no consensus on the signer protocol version were seen in 3 minutes. This can indicate a network-wide activation or reward-cycle boundary failure."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#signer-protocol-version-consensus-failure"
+        labels:
+          alertname: stacks-signer-protocol-version-consensus-failure
+          service: stacks-signer
+          severity: critical
+          issue_type: network
+
+      - uid: stacks-node-pox5-prepare-ancestor-failure
+        title: "Stacks Node PoX-5 Prepare Ancestor Failure"
+        condition: B
+        data:
+          - refId: A
+            queryType: stats
+            relativeTimeRange:
+              from: 180
+              to: 0
+            datasourceUid: VICTORIALOGS_DATASOURCE_UID
+            model:
+              datasource:
+                type: victoriametrics-logs-datasource
+                uid: VICTORIALOGS_DATASOURCE_UID
+              editorMode: code
+              expr: '{service="stacks-node"} _msg:~"Could not find prepare phase start ancestor while fetching reward set" | stats count() as prepare_ancestor_failures'
+              intervalMs: 1000
+              maxDataPoints: 43200
+              queryType: stats
+              refId: A
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: "$A > 2"
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: B
+              type: math
+        noDataState: OK
+        execErrState: OK
+        for: 1m
+        annotations:
+          summary: "Stacks node cannot find the PoX-5 prepare-phase ancestor"
+          description: "More than 2 reward-set lookups failed to find the prepare-phase start ancestor in 3 minutes. This can stall block processing at a PoX-5 reward-cycle boundary."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-prepare-phase-ancestor-failure"
+        labels:
+          alertname: stacks-node-pox5-prepare-ancestor-failure
+          service: stacks-node
+          severity: critical
+          issue_type: network

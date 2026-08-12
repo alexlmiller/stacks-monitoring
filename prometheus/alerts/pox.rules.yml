@@ -1,10 +1,6 @@
 groups:
   - name: stacks-pox
     rules:
-      # =========================================================================
-      # POX EXPORTER HEALTH
-      # =========================================================================
-
       - alert: StacksPoXExporterDown
         expr: up{service=~"stacks-pox|pox-exporter"} == 0
         for: 5m
@@ -12,75 +8,158 @@ groups:
           severity: warning
           service: stacks-pox
         annotations:
-          summary: "PoX cycle exporter is down"
-          description: "Cannot scrape PoX metrics from {{ $labels.host }} - stacking deadline alerts unavailable."
+          summary: "PoX-5 exporter is down"
+          description: "Cannot scrape PoX-5 metrics from {{ $labels.host }}. Signer-manager eligibility alerts are unavailable."
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-exporter-down"
 
       - alert: StacksPoXApiUnreachable
-        expr: stacks_pox_up == 0
+        expr: stacks_pox_up == 0 or stacks_pox_node_info_up == 0
         for: 5m
         labels:
           severity: warning
           service: stacks-pox
         annotations:
-          summary: "Cannot reach Stacks node PoX API"
-          description: "The PoX exporter on {{ $labels.host }} cannot reach the Stacks node /v2/pox endpoint."
+          summary: "PoX-5 exporter cannot reach Stacks Core"
+          description: "The exporter on {{ $labels.host }} cannot obtain a stable snapshot from /v2/info, /v3/tenures/info, and /v2/pox on its configured Stacks Core node."
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-api-unreachable"
 
-      # =========================================================================
-      # STACKING DEADLINE REMINDERS
-      # These alerts incorporate registration status when STACKER_ADDRESSES is
-      # configured in the PoX exporter. If not configured, they fall back to
-      # time-based warnings only.
-      # =========================================================================
+      - alert: StacksPoXWrongChain
+        expr: stacks_pox_expected_chain == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: stacks-pox
+        annotations:
+          summary: "PoX-5 exporter is connected to the wrong Stacks chain"
+          description: "The node chain ID on {{ $labels.host }} does not match EXPECTED_CHAIN_ID. Mainnet monitoring must use chain ID 0x00000001."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#wrong-stacks-chain"
 
-      - alert: StacksRestackReminder
-        # Fires when approaching deadline AND not registered for next cycle
-        # If registration checking is disabled (-1), only the time-based alert fires
-        expr: |
-          stacks_pox_blocks_until_prepare_phase > 0
-          and stacks_pox_blocks_until_prepare_phase < 720
-          and stacks_pox_registered_next_cycle == 0
+      - alert: StacksPoX5MonitoringNotConfigured
+        expr: stacks_pox5_configured == 0
+        for: 15m
+        labels:
+          severity: warning
+          service: stacks-pox
+        annotations:
+          summary: "PoX-5 signer-manager monitoring is not configured"
+          description: "Set SIGNER_MANAGER_PRINCIPAL and SIGNER_PUBLIC_KEY on {{ $labels.host }} to enable registration and eligibility monitoring."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-monitoring-not-configured"
+
+      - alert: StacksPoX5ContractReadFailed
+        expr: stacks_pox5_configured == 1 and stacks_pox5_active_contract == 1 and stacks_pox5_contract_up == 0
         for: 5m
         labels:
           severity: warning
-          service: stacks-signer
+          service: stacks-pox
         annotations:
-          summary: "Stacks: ~5 days until prepare phase - not registered"
-          description: "{{ $value | printf \"%.0f\" }} blocks until prepare phase and you are NOT registered for the next cycle. Restack soon to avoid missing rewards."
-          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#restack-reminder"
+          summary: "PoX-5 contract reads are failing"
+          description: "The exporter on {{ $labels.host }} cannot read the configured PoX-5 contract. Check activation, contract configuration, and Core RPC logs."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-contract-read-failed"
 
-      - alert: StacksRestackUrgent
-        # Fires when deadline imminent AND not registered for next cycle
-        expr: |
-          stacks_pox_blocks_until_prepare_phase > 0
-          and stacks_pox_blocks_until_prepare_phase < 144
-          and stacks_pox_registered_next_cycle == 0
+      - alert: StacksPoX5ContractNotActive
+        expr: stacks_pox5_configured == 1 and stacks_pox5_active_contract == 0
+        for: 5m
+        labels:
+          severity: critical
+          service: stacks-pox
+        annotations:
+          summary: "Configured PoX-5 contract is not active"
+          description: "/v2/pox on {{ $labels.host }} does not identify the configured PoX-5 contract as active. Check node version, sync, and activation state."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-contract-not-active"
+
+      - alert: StacksPoX5ContractCycleMismatch
+        expr: stacks_pox5_contract_up == 1 and stacks_pox5_contract_cycle_aligned == 0
+        for: 5m
+        labels:
+          severity: warning
+          service: stacks-node
+        annotations:
+          summary: "PoX-5 contract and node reward cycles disagree"
+          description: "PoX-5 get-pox-info and /v2/pox report different current reward cycles on {{ $labels.host }}. Check node progress and PoX-5 boundary logs if this persists."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-contract-cycle-mismatch"
+
+      - alert: StacksPoX5ManagerNotRegistered
+        expr: stacks_pox5_contract_up == 1 and stacks_pox5_manager_registered == 0
         for: 5m
         labels:
           severity: critical
           service: stacks-signer
         annotations:
-          summary: "URGENT: ~1 day until prepare phase - not registered"
-          description: "Only {{ $value | printf \"%.0f\" }} blocks until prepare phase and you are NOT registered for the next cycle. Restack NOW to avoid missing rewards."
-          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#restack-urgent"
+          summary: "PoX-5 signer-manager is not registered"
+          description: "The signer-manager monitored by {{ $labels.host }} is not registered in the PoX-5 contract."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-manager-not-registered"
 
-      # =========================================================================
-      # FALLBACK ALERTS (when registration checking is disabled)
-      # These fire if STACKER_ADDRESSES is not configured
-      # =========================================================================
-
-      - alert: StacksRestackReminderNoCheck
-        # Fallback: fires when registration checking is disabled
-        expr: |
-          stacks_pox_blocks_until_prepare_phase > 0
-          and stacks_pox_blocks_until_prepare_phase < 720
-          and stacks_pox_registered_next_cycle == -1
-        for: 10m
+      - alert: StacksPoX5SignerKeyMismatch
+        expr: stacks_pox5_manager_registered == 1 and stacks_pox5_signer_key_matches == 0
+        for: 5m
         labels:
-          severity: info
+          severity: critical
           service: stacks-signer
         annotations:
-          summary: "Stacks: ~5 days until prepare phase (registration check disabled)"
-          description: "{{ $value | printf \"%.0f\" }} blocks until prepare phase. Configure STACKER_ADDRESSES in the PoX exporter to enable automatic registration checking."
-          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#restack-reminder"
+          summary: "PoX-5 signer key does not match exporter configuration"
+          description: "The registered key for the signer-manager monitored by {{ $labels.host }} differs from SIGNER_PUBLIC_KEY."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-signer-key-mismatch"
+
+      - alert: StacksPoX5SignerGrantInvalid
+        expr: stacks_pox5_contract_up == 1 and stacks_pox5_signer_grant_valid == 0
+        for: 15m
+        labels:
+          severity: warning
+          service: stacks-signer
+        annotations:
+          summary: "PoX-5 signer-key grant is missing or revoked"
+          description: "The configured signer key does not have a valid grant for the signer-manager monitored by {{ $labels.host }}. Existing registration may continue, but registration transactions will fail."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-signer-grant-invalid"
+
+      - alert: StacksPoX5EligibilityStateMismatch
+        expr: |
+          stacks_pox5_threshold_membership_consistent == 0
+          and ignoring(cycle, reward_cycle) stacks_pox5_contract_up == 1
+        for: 5m
+        labels:
+          severity: warning
+          service: stacks-signer
+        annotations:
+          summary: "PoX-5 delegation threshold and signer-set membership disagree"
+          description: "The {{ $labels.cycle }} cycle on {{ $labels.host }} has a delegation threshold result that does not match on-chain signer-set membership. This can occur transiently while state changes are being indexed; investigate if it persists."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-eligibility-state-mismatch"
+
+      - alert: StacksPoX5CurrentCycleIneligible
+        expr: |
+          stacks_pox5_cycle_eligible{cycle="current"} == 0
+          and ignoring(cycle, reward_cycle) stacks_pox5_contract_up == 1
+        for: 5m
+        labels:
+          severity: critical
+          service: stacks-signer
+        annotations:
+          summary: "PoX-5 signer-manager is ineligible in the current cycle"
+          description: "Registration, signer key, delegated STX, or on-chain signer-set membership for {{ $labels.host }} does not meet the PoX-5 requirements for the current cycle."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-cycle-ineligible"
+
+      - alert: StacksPoX5NextCycleEligibilityWarning
+        expr: |
+          stacks_pox5_cycle_eligible{cycle="next"} == 0
+          and ignoring(cycle, reward_cycle) stacks_pox_blocks_until_prepare_phase > 144
+          and ignoring(cycle, reward_cycle) stacks_pox_blocks_until_prepare_phase < 720
+        for: 5m
+        labels:
+          severity: warning
+          service: stacks-signer
+        annotations:
+          summary: "PoX-5 signer-manager is not eligible for the next cycle"
+          description: "The prepare phase is approaching, and the signer-manager on {{ $labels.host }} is not eligible for the next cycle."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-next-cycle-ineligible"
+
+      - alert: StacksPoX5NextCycleEligibilityUrgent
+        expr: |
+          stacks_pox5_cycle_eligible{cycle="next"} == 0
+          and ignoring(cycle, reward_cycle) stacks_pox_blocks_until_prepare_phase <= 144
+        for: 5m
+        labels:
+          severity: critical
+          service: stacks-signer
+        annotations:
+          summary: "PoX-5 next-cycle eligibility requires immediate attention"
+          description: "The prepare-phase deadline is within 144 burn blocks or has passed, and the signer-manager on {{ $labels.host }} is not eligible for the next cycle."
+          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#pox-5-next-cycle-ineligible"

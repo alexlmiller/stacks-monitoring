@@ -1,0 +1,49 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install validation tools
+        run: python -m pip install --disable-pip-version-check pyyaml ruff==0.15.22
+
+      - name: Test PoX-5 exporter
+        run: python -m unittest discover -s tests -v
+
+      - name: Check Python
+        run: |
+          ruff check exporters/pox-exporter/pox-exporter.py tests/test_pox_exporter.py
+          ruff format --check exporters/pox-exporter/pox-exporter.py tests/test_pox_exporter.py
+          python -m py_compile exporters/pox-exporter/pox-exporter.py
+
+      - name: Validate YAML and dashboard JSON
+        run: |
+          python -c 'from pathlib import Path; import yaml; [list(yaml.safe_load_all(path.read_text())) for path in [*Path(".").rglob("*.yml"), *Path(".").rglob("*.yaml")]]'
+          python -m json.tool grafana/dashboards/stacks-signer-overview.json >/dev/null
+
+      - name: Validate Prometheus rules
+        run: |
+          docker run --rm --entrypoint /bin/promtool \
+            -v "$PWD/prometheus/alerts:/rules:ro" \
+            prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+            check rules /rules/stacks.rules.yml /rules/pox.rules.yml
+
+      - name: Validate exporter Compose configuration
+        run: |
+          docker compose \
+            -f exporters/pox-exporter/docker-compose.yml \
+            --env-file exporters/pox-exporter/.env.example \
+            config >/dev/null

@@ -12,7 +12,6 @@ Exposed on port `9153` by default.
 |--------|------|-------------|
 | `stacks_node_stacks_tip_height` | Gauge | Current Stacks block height |
 | `stacks_node_burn_block_height` | Gauge | Current Bitcoin block height (burn chain) |
-| `stacks_node_burn_block_timestamp` | Gauge | Unix timestamp of last Bitcoin block |
 
 ### Peer Network
 
@@ -25,33 +24,42 @@ Exposed on port `9153` by default.
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `stacks_node_mempool_size` | Gauge | Transactions in mempool |
-| `stacks_node_mempool_bytes` | Gauge | Mempool size in bytes |
+| `stacks_node_mempool_outstanding_txs` | Gauge | Transactions received but not yet processed |
+| `stacks_node_mempool_gc_count` | Counter | Mempool garbage-collection runs |
+| `stacks_node_mempool_tx_confirm_times` | Histogram | Seconds from mempool receipt to first block processing |
 
 ### Performance
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `stacks_node_process_time_ms` | Histogram | Block processing time |
-| `stacks_node_db_read_time_ms` | Histogram | Database read latency |
-| `stacks_node_db_write_time_ms` | Histogram | Database write latency |
+| `stacks_node_last_block_runtime` | Gauge | Execution runtime cost for the last processed block |
+| `stacks_node_last_block_transaction_count` | Gauge | Transactions in the last processed block |
+| `stacks_node_last_block_read_count` | Gauge | Execution read count for the last processed block |
+| `stacks_node_last_block_write_count` | Gauge | Execution write count for the last processed block |
 
 ## Stacks Signer Metrics
 
 Exposed on port `30001` by default.
 
-### Registration Status
+### State
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `stacks_signer_is_registered` | Gauge | 1 if signer is registered, 0 otherwise |
 | `stacks_signer_current_reward_cycle` | Gauge | Current reward cycle number |
+| `stacks_signer_stacks_node_height` | Gauge | Stacks height observed by the signer |
+| `stacks_signer_stx_balance` | Gauge | Signer transaction account balance |
+| `stacks_signer_nonce` | Gauge | Signer transaction account nonce |
+
+Signer registration is not emitted by Stacks Signer 4.x. Use the PoX-5 exporter contract metrics for registration and eligibility.
 
 ### Block Responses
 
 | Metric | Type | Labels | Description |
 |--------|------|--------|-------------|
 | `stacks_signer_block_responses_sent` | Counter | `response_type` | Blocks signed/rejected |
+| `stacks_signer_block_validation_responses` | Counter | `response_type` | Node validation responses received |
+| `stacks_signer_block_proposals_received` | Counter | none | Block proposals received |
+| `stacks_signer_block_pre_commits_sent` | Counter | none | Block pre-commits sent |
 
 Response types:
 - `accepted` - Block was signed
@@ -62,22 +70,16 @@ Response types:
 | Metric | Type | Description |
 |--------|------|-------------|
 | `stacks_signer_block_response_latencies_histogram` | Histogram | Time to respond to blocks |
-| `stacks_signer_round_time_ms` | Histogram | Signing round duration |
+| `stacks_signer_block_validation_latencies_histogram` | Histogram | Validation time reported by the node |
+| `stacks_signer_node_rpc_call_latencies_histogram` | Histogram | Stacks Core RPC latency by path |
 
 ### Consensus
 
 | Metric | Type | Description |
 |--------|------|-------------|
 | `stacks_signer_agreement_state_conflicts` | Counter | State machine conflicts |
-| `stacks_signer_naka_proposed_blocks` | Counter | Nakamoto blocks proposed |
-| `stacks_signer_naka_signed_blocks` | Counter | Nakamoto blocks signed |
-
-### Health
-
-| Metric | Type | Description |
-|--------|------|-------------|
-| `stacks_signer_last_tenure_time` | Gauge | Timestamp of last tenure |
-| `stacks_signer_current_tenure_height` | Gauge | Current tenure block height |
+| `stacks_signer_agreement_state_change_reasons` | Counter | Agreement state changes by reason |
+| `stacks_signer_agreement_capitulation_latencies_histogram` | Histogram | Time to agree with the signer set |
 
 ## Bitcoin Metrics (via Exporter)
 
@@ -122,7 +124,7 @@ Exposed on port `9816` by default.
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `stacks_pox_up` | Gauge | 1 if API reachable, 0 otherwise |
+| `stacks_pox_up` | Gauge | 1 if `/v2/pox` produced a valid stable snapshot, 0 otherwise |
 | `stacks_pox_current_cycle` | Gauge | Current PoX cycle number |
 | `stacks_pox_next_cycle` | Gauge | Next PoX cycle number |
 | `stacks_pox_current_burn_height` | Gauge | Current Bitcoin block height |
@@ -135,22 +137,38 @@ Exposed on port `9816` by default.
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `stacks_pox_cycle_length` | Gauge | Total cycle length (2100 blocks) |
-| `stacks_pox_prepare_length` | Gauge | Prepare phase length (100 blocks) |
-| `stacks_pox_reward_length` | Gauge | Reward phase length (2000 blocks) |
+| `stacks_pox_cycle_length` | Gauge | Total cycle length reported by the node |
+| `stacks_pox_prepare_length` | Gauge | Prepare phase length reported by the node |
+| `stacks_pox_reward_length` | Gauge | Derived reward phase length |
 
-### Registration Status
+`stacks_pox_blocks_until_prepare_phase` is signed and becomes negative once the prepare phase has begun. Negative values therefore mean the next-cycle eligibility deadline has passed, not that the exporter is unhealthy.
+
+### PoX-5 signer-manager status
 
 | Metric | Type | Description |
 |--------|------|-------------|
-| `stacks_pox_registered_next_cycle` | Gauge | 1=registered, 0=not registered, -1=not configured |
-| `stacks_pox_info` | Gauge | Metadata labels (current_cycle, next_cycle, burn_height) |
+| `stacks_pox5_configured` | Gauge | Signer-manager inputs configured |
+| `stacks_pox5_active_contract` | Gauge | `/v2/pox` identifies the configured PoX-5 contract as active |
+| `stacks_pox5_contract_up` | Gauge | Required PoX-5 contract reads succeeded |
+| `stacks_pox5_manager_registered` | Gauge | Signer-manager registered in PoX-5 |
+| `stacks_pox5_signer_key_matches` | Gauge | Registered key matches configuration |
+| `stacks_pox5_signer_grant_valid` | Gauge | Signer-key grant exists and is valid |
+| `stacks_pox5_signer_set_min_ustx` | Gauge | Contract-reported signer-set threshold |
+| `stacks_pox5_contract_reward_cycle` | Gauge | Current reward cycle visible to the PoX-5 contract |
+| `stacks_pox5_contract_cycle_aligned` | Gauge | PoX-5 contract cycle agrees with `/v2/pox` |
+| `stacks_pox5_delegated_ustx` | Gauge | Delegated uSTX with `cycle="current|next"` |
+| `stacks_pox5_delegation_shortfall_ustx` | Gauge | uSTX below threshold by relative cycle |
+| `stacks_pox5_signer_set_member` | Gauge | On-chain membership by relative and absolute cycle |
+| `stacks_pox5_threshold_membership_consistent` | Gauge | Delegation threshold and membership agree |
+| `stacks_pox5_cycle_eligible` | Gauge | Registration, key, threshold, and membership eligibility by cycle |
 
-The `stacks_pox_registered_next_cycle` metric requires `STACKER_ADDRESSES` to be configured. It checks if any of the specified addresses have STX locked beyond the next cycle's start block.
+The PoX-5 metrics require `SIGNER_MANAGER_PRINCIPAL` and `SIGNER_PUBLIC_KEY`. Contract state is read from the local Stacks Core node and pinned to the canonical block ID returned by `/v3/tenures/info`.
+
+Per-cycle PoX-5 metrics have `cycle="current|next"` and `reward_cycle="<absolute-id>"` labels. Relative labels follow `/v2/pox`, not the potentially lagging contract cycle at a reward-cycle boundary.
 
 ## Intentional Scope
 
-This package intentionally does not include local-vs-Hiro API block-height comparison metrics such as `stacks_api_latest_block_height` or `stacks_local_*`. Dashboards and alerts are based on local Stacks node, signer, Bitcoin, and optional local exporter metrics. Optional exporters may call public APIs only when the node does not expose that data directly, such as PoX registration lookups.
+This package intentionally does not include local-vs-Hiro API block-height comparison metrics such as `stacks_api_latest_block_height` or `stacks_local_*`. Dashboards and alerts are based on local Stacks node, signer, Bitcoin, and PoX-5 contract state read through the local Stacks Core RPC endpoint.
 
 ## Alloy Self-Metrics
 
@@ -182,8 +200,11 @@ stacks_node_stacks_tip_height{job="stacks"}
 # Blocks per hour
 rate(stacks_node_stacks_tip_height[1h]) * 3600
 
-# Signer registration status
-stacks_signer_is_registered{job="stacks"}
+# PoX-5 signer-manager registration status
+stacks_pox5_manager_registered{job="stacks"}
+
+# Next-cycle eligibility
+stacks_pox5_cycle_eligible{job="stacks", cycle="next"}
 
 # Rejection rate (last 5 minutes)
 rate(stacks_signer_block_responses_sent{response_type="rejected"}[5m])
@@ -193,9 +214,6 @@ rate(stacks_signer_block_responses_sent{response_type="rejected"}[5m])
 ### Performance
 
 ```promql
-# P95 block processing time
-histogram_quantile(0.95, rate(stacks_node_process_time_ms_bucket[5m]))
-
 # P95 signer response latency
 histogram_quantile(0.95, rate(stacks_signer_block_response_latencies_histogram_bucket[5m]))
 ```
@@ -214,9 +232,6 @@ bitcoin_conn_in{job="stacks"} + bitcoin_conn_out{job="stacks"}
 
 # Bitcoin sync status
 bitcoin_verification_progress{job="stacks", service="bitcoin-node"}
-
-# Time since last Bitcoin block
-time() - stacks_node_burn_block_timestamp
 ```
 
 ### PoX Cycle
@@ -225,8 +240,8 @@ time() - stacks_node_burn_block_timestamp
 # Blocks until the next prepare phase starts
 last_over_time(stacks_pox_blocks_until_prepare_phase{service="stacks-pox"}[5m])
 
-# Registration status for the next cycle
-stacks_pox_registered_next_cycle{service="stacks-pox"}
+# Eligibility for the next cycle
+stacks_pox5_cycle_eligible{service="stacks-pox", cycle="next"}
 ```
 
 ### Recording Rules
@@ -242,11 +257,6 @@ groups:
         expr: |
           rate(stacks_signer_block_responses_sent{response_type="rejected"}[5m])
           / rate(stacks_signer_block_responses_sent[5m])
-
-      # Block processing P95
-      - record: stacks:block_process_p95:5m
-        expr: |
-          histogram_quantile(0.95, rate(stacks_node_process_time_ms_bucket[5m]))
 
       # Signer response P95
       - record: stacks:signer_response_p95:5m

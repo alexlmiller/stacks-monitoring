@@ -1,0 +1,8 @@
+{
+  "burn_block_height": 924250,
+  "network_id": 1,
+  "server_version": "stacks-node 4.0.1",
+  "stacks_tip_height": 800000,
+  "stacks_tip": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "stacks_tip_consensus_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+}

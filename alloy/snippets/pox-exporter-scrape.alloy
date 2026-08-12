@@ -22,6 +22,7 @@ prometheus.scrape "pox_exporter" {
 
   forward_to      = [prometheus.relabel.pox_labels.receiver]
   scrape_interval = "60s"  // PoX data changes slowly, once per Bitcoin block
+  scrape_timeout  = "30s"  // Contract reads are sequential and may retry once
 }
 
 // Add standard labels to PoX metrics

@@ -50,7 +50,7 @@ cp alerts/log-alerts-victorialogs.yaml.example /etc/grafana/provisioning/alertin
 systemctl restart grafana-server
 ```
 
-The log-based alert example requires a VictoriaLogs datasource. Replace `VICTORIALOGS_DATASOURCE_UID` before provisioning it.
+The log-based alert example requires a VictoriaLogs datasource. Replace `VICTORIALOGS_DATASOURCE_UID` before provisioning it. It includes service-silence checks plus exact PoX-5 boundary signals for signer protocol-version consensus failures and node prepare-ancestor failures.
 
 ### Prometheus Alert Rules
 
@@ -68,6 +68,12 @@ See the [`../prometheus`](../prometheus) directory for Prometheus-format alert r
 | **Peer Count** | Total inbound and outbound Stacks peer connections | Prometheus |
 | **Reward Cycle** | Current PoX reward cycle | Prometheus |
 | **To Next Cycle** | Blocks until next PoX prepare phase; requires optional PoX exporter | Prometheus |
+| **PoX-5 Manager** | Signer-manager registration state | Prometheus |
+| **Signer Key** | Registered key matches exporter configuration | Prometheus |
+| **Signer Grant** | Signer-key grant remains valid | Prometheus |
+| **Current Cycle** | Current-cycle threshold and on-chain membership eligibility | Prometheus |
+| **Next Cycle** | Next-cycle threshold and on-chain membership eligibility | Prometheus |
+| **Cycle Alignment** | `/v2/pox` and PoX-5 contract reward cycles agree | Prometheus |
 | **Alert States** | Current status of all alerts | Grafana |
 | **Alert Events** | Timeline of alert firing/resolved | Prometheus |
 | **Alert History** | Log history of alert events | Loki |

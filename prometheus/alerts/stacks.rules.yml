@@ -36,17 +36,6 @@ groups:
           description: "Signer on {{ $labels.host }} is rejecting more than 50% of block proposals. Current rejection rate: {{ $value | humanizePercentage }}."
           runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#high-rejection"
 
-      - alert: StacksSignerNotRegistered
-        expr: stacks_signer_is_registered == 0
-        for: 5m
-        labels:
-          severity: warning
-          service: stacks-signer
-        annotations:
-          summary: "Stacks Signer not registered for current cycle"
-          description: "Signer on {{ $labels.host }} is not registered for the current reward cycle. This may indicate a configuration issue or that the signer hasn't been set up for stacking."
-          runbook_url: "https://github.com/alexlmiller/stacks-monitoring/blob/main/docs/TROUBLESHOOTING.md#not-registered"
-
       - alert: StacksSignerStateConflicts
         expr: increase(stacks_signer_agreement_state_conflicts[5m]) > 0
         for: 0m

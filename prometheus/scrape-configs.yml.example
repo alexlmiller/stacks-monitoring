@@ -20,7 +20,7 @@ scrape_configs:
   # =========================================================================
   # Stacks Signer Metrics
   # =========================================================================
-  # Exposes: stacks_signer_block_responses_sent, stacks_signer_is_registered,
+  # Exposes: stacks_signer_block_responses_sent,
   #          stacks_signer_current_reward_cycle, and more
   - job_name: 'stacks-signer'
     scrape_interval: 10s
@@ -29,6 +29,21 @@ scrape_configs:
         labels:
           host: 'stacks-node'
           service: 'stacks-signer'
+          job: 'stacks'
+
+  # =========================================================================
+  # PoX-5 Signer-Manager Metrics
+  # =========================================================================
+  # Exposes cycle, chain identity, registration, grant, delegation, and
+  # current/next-cycle eligibility metrics.
+  - job_name: 'stacks-pox'
+    scrape_interval: 60s
+    scrape_timeout: 30s
+    static_configs:
+      - targets: ['your-stacks-node:9816']
+        labels:
+          host: 'stacks-node'
+          service: 'stacks-pox'
           job: 'stacks'
 
   # =========================================================================

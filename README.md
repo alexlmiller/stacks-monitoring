@@ -1,6 +1,6 @@
 # Stacks Monitoring
 
-Use the [Grafana dashboard](grafana/README.md) to check whether your Stacks node is keeping up, compare Bitcoin heights and inspect signer eligibility and logs. This guide covers v2.x.
+Use the [Grafana dashboard](grafana/README.md) to check whether your Stacks node is keeping up, track Bitcoin block height and inspect signer eligibility and logs. This guide covers v2.x.
 
 ## Try it with an agent
 

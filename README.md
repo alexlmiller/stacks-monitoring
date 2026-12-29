@@ -3,6 +3,13 @@
 Monitoring assets for a Stacks Core node, Stacks Signer, Bitcoin node, and
 PoX-5 signer-manager. This documentation targets release `v2.x`.
 
+## Try it with an agent
+
+```text
+Read AGENTS.md in https://github.com/alexlmiller/stacks-monitoring first.
+Run the PoX exporter tests and show how they distinguish an eligible signer from a missing grant. Leave live monitoring untouched.
+```
+
 ## Included
 
 | Component | Purpose |
